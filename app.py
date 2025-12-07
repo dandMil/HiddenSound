@@ -1,0 +1,441 @@
+"""FastAPI application for HiddenSound - MIDI/WAV pattern analysis."""
+
+from fastapi import FastAPI, HTTPException, Query, Body
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse, FileResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+from typing import List, Optional, Dict, Any
+from pathlib import Path
+import os
+from dotenv import load_dotenv
+import numpy as np
+import logging
+import time
+
+from services.pattern_analysis import PatternAnalyzer
+from services.midi_file_creator import wav_to_midi
+
+load_dotenv(".envfile")
+
+# Configure logging
+# Only configure if not already configured (prevents duplicate handlers on reload)
+if not logging.getLogger().handlers:
+    logging.basicConfig(
+        level=logging.INFO,
+        format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
+        handlers=[
+            logging.FileHandler('backend.log'),
+            logging.StreamHandler()  # Also log to console
+        ]
+    )
+
+logger = logging.getLogger(__name__)
+# Set level for pattern_analysis module logger
+logging.getLogger('services.pattern_analysis').setLevel(logging.INFO)
+
+
+def convert_numpy_types(obj: Any) -> Any:
+    """
+    Recursively convert numpy types to native Python types for JSON serialization.
+    
+    Args:
+        obj: The object to convert (can be dict, list, tuple, or scalar)
+        
+    Returns:
+        Object with numpy types converted to native Python types
+    """
+    if isinstance(obj, np.integer):
+        return int(obj)
+    elif isinstance(obj, np.floating):
+        return float(obj)
+    elif isinstance(obj, np.ndarray):
+        return obj.tolist()
+    elif isinstance(obj, dict):
+        return {key: convert_numpy_types(value) for key, value in obj.items()}
+    elif isinstance(obj, (list, tuple)):
+        return type(obj)(convert_numpy_types(item) for item in obj)
+    else:
+        return obj
+
+app = FastAPI(title="HiddenSound API", version="1.0.0")
+
+# CORS middleware
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:3000", "http://localhost:5173", "http://127.0.0.1:3000"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Global analyzer instance
+analyzer = PatternAnalyzer()
+
+# Request models
+class AnalyzeRequest(BaseModel):
+    files: List[str]
+    directory: Optional[str] = None
+
+class GeneratePatternRequest(BaseModel):
+    pattern: Optional[List[int]] = None
+    tempo: float = 120.0
+    key_root: str = "C"
+    measures: int = 4
+    output_filename: str = "inspired_pattern.mid"
+
+
+@app.get("/")
+async def root():
+    """Root endpoint."""
+    return {"message": "HiddenSound API", "version": "1.0.0"}
+
+
+@app.get("/api/files")
+async def list_files(
+    directory: str = Query(..., description="Directory path to scan"),
+    extensions: Optional[str] = Query(None, description="Comma-separated file extensions (e.g., '.mid,.wav')")
+):
+    """
+    List all MIDI/WAV files in a directory.
+    
+    Args:
+        directory: Path to the directory to scan
+        extensions: Optional comma-separated list of extensions to filter
+        
+    Returns:
+        List of file paths
+    """
+    try:
+        dir_path = Path(directory)
+        if not dir_path.exists():
+            raise HTTPException(status_code=404, detail=f"Directory not found: {directory}")
+        
+        if not dir_path.is_dir():
+            raise HTTPException(status_code=400, detail=f"Path is not a directory: {directory}")
+        
+        # Default extensions
+        if extensions is None:
+            extensions = ['.mid', '.wav', '.mp3', '.flac', '.ogg']
+        else:
+            extensions = [ext.strip() for ext in extensions.split(',')]
+        
+        # Find all matching files
+        files = []
+        for ext in extensions:
+            files.extend(dir_path.glob(f"*{ext}"))
+            files.extend(dir_path.glob(f"**/*{ext}"))
+        
+        # Return relative paths and file info
+        file_list = []
+        for file_path in sorted(files):
+            file_list.append({
+                "path": str(file_path),
+                "name": file_path.name,
+                "size": file_path.stat().st_size,
+                "extension": file_path.suffix.lower()
+            })
+        
+        return {
+            "directory": directory,
+            "total_files": len(file_list),
+            "files": file_list
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/analyze")
+async def analyze_files(request: AnalyzeRequest):
+    """
+    Analyze selected files for common instruments and patterns.
+    
+    Args:
+        request: Request body with list of file paths
+        
+    Returns:
+        Analysis results including common instruments and patterns
+    """
+    start_time = time.time()
+    logger.info(f"Starting file analysis for {len(request.files)} file(s)")
+    
+    try:
+        # Reset analyzer
+        logger.info("Resetting analyzer state...")
+        analyzer.analyzed_files = []
+        analyzer.instrument_counter.clear()
+        analyzer.note_patterns.clear()
+        analyzer.common_patterns = []
+        
+        # Analyze each file
+        results = []
+        for idx, file_path in enumerate(request.files, 1):
+            file_start_time = time.time()
+            logger.info(f"[{idx}/{len(request.files)}] Analyzing: {file_path}")
+            
+            file_path_obj = Path(file_path)
+            if not file_path_obj.exists():
+                logger.warning(f"  File not found: {file_path}")
+                results.append({
+                    "file": file_path,
+                    "success": False,
+                    "error": "File not found"
+                })
+                continue
+            
+            try:
+                result = analyzer.analyze_file(file_path)
+                file_elapsed = time.time() - file_start_time
+                success_status = "✓" if result.get("success") else "✗"
+                logger.info(f"  {success_status} Completed in {file_elapsed:.2f}s - Notes: {result.get('total_notes', 0)}, Instruments: {len(result.get('instruments', []))}")
+                results.append(result)
+            except Exception as e:
+                file_elapsed = time.time() - file_start_time
+                logger.error(f"  ✗ Failed after {file_elapsed:.2f}s: {str(e)}")
+                results.append({
+                    "file": file_path,
+                    "success": False,
+                    "error": str(e)
+                })
+        
+        # Find common patterns
+        logger.info("Finding common instruments and patterns...")
+        pattern_start = time.time()
+        common_instruments = analyzer.find_common_instruments()
+        common_patterns = analyzer.find_common_patterns()
+        pattern_elapsed = time.time() - pattern_start
+        logger.info(f"Pattern analysis completed in {pattern_elapsed:.2f}s - Found {len(common_instruments)} common instruments, {len(common_patterns)} patterns")
+        
+        total_elapsed = time.time() - start_time
+        logger.info(f"Total analysis completed in {total_elapsed:.2f} seconds")
+        
+        response = {
+            "total_files": len(request.files),
+            "successful_analyses": len([r for r in results if r.get("success")]),
+            "failed_analyses": len([r for r in results if not r.get("success")]),
+            "common_instruments": common_instruments,
+            "common_patterns": common_patterns,
+            "file_results": results
+        }
+        
+        # Convert numpy types to native Python types for JSON serialization
+        return convert_numpy_types(response)
+    except Exception as e:
+        elapsed_time = time.time() - start_time
+        logger.error(f"Error during file analysis (after {elapsed_time:.2f}s): {str(e)}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/analyze-directory")
+async def analyze_directory(
+    directory: str = Query(..., description="Directory path to analyze"),
+    extensions: Optional[str] = Query(None, description="Comma-separated file extensions")
+):
+    """
+    Analyze all MIDI/WAV files in a directory.
+    
+    Args:
+        directory: Path to the directory
+        extensions: Optional comma-separated list of extensions
+        
+    Returns:
+        Complete analysis results
+    """
+    start_time = time.time()
+    logger.info(f"Starting directory analysis: {directory}")
+    
+    try:
+        # Reset analyzer
+        logger.info("Resetting analyzer state...")
+        analyzer.analyzed_files = []
+        analyzer.instrument_counter.clear()
+        analyzer.note_patterns.clear()
+        analyzer.common_patterns = []
+        
+        # Parse extensions
+        file_extensions = None
+        if extensions:
+            file_extensions = [ext.strip() for ext in extensions.split(',')]
+            logger.info(f"File extensions filter: {file_extensions}")
+        else:
+            logger.info("Using default file extensions: ['.mid', '.wav', '.mp3', '.flac', '.ogg']")
+        
+        # Analyze directory
+        logger.info(f"Calling analyzer.analyze_directory()...")
+        result = analyzer.analyze_directory(directory, file_extensions)
+        
+        elapsed_time = time.time() - start_time
+        logger.info(f"Directory analysis completed in {elapsed_time:.2f} seconds")
+        logger.info(f"Total files: {result.get('total_files', 0)}, Successful: {result.get('successful_analyses', 0)}, Failed: {result.get('failed_analyses', 0)}")
+        
+        # Convert numpy types to native Python types for JSON serialization
+        return convert_numpy_types(result)
+    except Exception as e:
+        elapsed_time = time.time() - start_time
+        logger.error(f"Error during directory analysis (after {elapsed_time:.2f}s): {str(e)}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/generate-pattern")
+async def generate_pattern(request: GeneratePatternRequest):
+    """
+    Generate a MIDI file with an inspired pattern based on analysis.
+    
+    Args:
+        request: Generation parameters
+        
+    Returns:
+        Path to generated MIDI file
+    """
+    try:
+        # Create output directory if it doesn't exist
+        output_dir = Path("generated")
+        output_dir.mkdir(exist_ok=True)
+        
+        output_path = output_dir / request.output_filename
+        
+        # Generate pattern
+        pm = analyzer.generate_inspired_pattern(
+            output_path=str(output_path),
+            base_pattern=request.pattern,
+            tempo=request.tempo,
+            key_root=request.key_root,
+            measures=request.measures
+        )
+        
+        return {
+            "success": True,
+            "output_path": str(output_path),
+            "filename": request.output_filename,
+            "message": f"Pattern generated successfully: {output_path}"
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/api/download/{filename}")
+async def download_file(filename: str):
+    """
+    Download a generated MIDI file.
+    
+    Args:
+        filename: Name of the file to download
+        
+    Returns:
+        File response
+    """
+    file_path = Path("generated") / filename
+    if not file_path.exists():
+        raise HTTPException(status_code=404, detail="File not found")
+    
+    return FileResponse(
+        path=str(file_path),
+        filename=filename,
+        media_type="audio/midi"
+    )
+
+
+@app.post("/api/convert-wav-to-midi")
+async def convert_wav_to_midi(
+    wav_file: str = Query(..., description="Path to WAV file to convert"),
+    output_filename: Optional[str] = Query(None, description="Output MIDI filename (optional)")
+):
+    """
+    Convert a WAV file to MIDI format.
+    
+    Args:
+        wav_file: Path to the WAV file to convert
+        output_filename: Optional output filename. If not provided, uses WAV filename with .mid extension
+        
+    Returns:
+        Path to created MIDI file and analysis results
+    """
+    start_time = time.time()
+    logger.info(f"Converting WAV to MIDI: {wav_file}")
+    
+    try:
+        wav_path = Path(wav_file)
+        if not wav_path.exists():
+            raise HTTPException(status_code=404, detail=f"WAV file not found: {wav_file}")
+        
+        if wav_path.suffix.lower() != '.wav':
+            raise HTTPException(status_code=400, detail=f"File is not a WAV file: {wav_file}")
+        
+        # Determine output path (same directory as WAV file)
+        if output_filename:
+            output_path = wav_path.parent / output_filename
+        else:
+            # Use same name as WAV but with .mid extension
+            output_path = wav_path.with_suffix('.mid')
+        
+        # Check if output file already exists
+        if output_path.exists():
+            # Add a number suffix to avoid overwriting
+            base_name = output_path.stem
+            counter = 1
+            while output_path.exists():
+                output_path = wav_path.parent / f"{base_name}_{counter}.mid"
+                counter += 1
+        
+        logger.info(f"Converting {wav_file} to {output_path}")
+        conversion_start = time.time()
+        
+        # Convert WAV to MIDI
+        pm, note_rows = wav_to_midi(str(wav_path), str(output_path))
+        
+        conversion_time = time.time() - conversion_start
+        logger.info(f"Conversion completed in {conversion_time:.2f}s - Created {len(note_rows)} notes")
+        
+        # Analyze the newly created MIDI file
+        logger.info(f"Analyzing converted MIDI file: {output_path}")
+        analysis_start = time.time()
+        
+        # Reset analyzer for single file analysis
+        analyzer.analyzed_files = []
+        analyzer.instrument_counter.clear()
+        analyzer.note_patterns.clear()
+        analyzer.common_patterns = []
+        
+        result = analyzer.analyze_file(str(output_path))
+        analysis_time = time.time() - analysis_start
+        
+        total_time = time.time() - start_time
+        logger.info(f"Analysis completed in {analysis_time:.2f}s - Total time: {total_time:.2f}s")
+        
+        response = {
+            "success": True,
+            "wav_file": str(wav_path),
+            "midi_file": str(output_path),
+            "midi_filename": output_path.name,
+            "conversion_time": conversion_time,
+            "analysis": result,
+            "note_count": len(note_rows)
+        }
+        
+        return convert_numpy_types(response)
+    except Exception as e:
+        elapsed_time = time.time() - start_time
+        logger.error(f"Error during WAV to MIDI conversion (after {elapsed_time:.2f}s): {str(e)}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/api/analysis-summary")
+async def get_analysis_summary():
+    """
+    Get summary of current analysis results.
+    
+    Returns:
+        Summary of analyzed files, common instruments, and patterns
+    """
+    response = {
+        "analyzed_files_count": len(analyzer.analyzed_files),
+        "common_instruments": analyzer.find_common_instruments(),
+        "common_patterns": analyzer.find_common_patterns()
+    }
+    # Convert numpy types to native Python types for JSON serialization
+    return convert_numpy_types(response)
+
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(app, host="0.0.0.0", port=8000)

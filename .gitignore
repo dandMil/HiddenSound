@@ -1,0 +1,17 @@
+.envfile
+*.wav
+*.mp3
+*.mid
+*.midi
+
+# Python virtual environment
+venv/
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+
+# Application runtime files
+.app_pids
+backend.log
+frontend.log

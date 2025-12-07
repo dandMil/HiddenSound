@@ -1,0 +1,654 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
+    'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue',
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  background-color: #f5f5f5;
+  color: #333;
+}
+
+.app {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.app-header {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: white;
+  padding: 2rem;
+  text-align: center;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+}
+
+.app-header h1 {
+  font-size: 2.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.app-header p {
+  font-size: 1.1rem;
+  opacity: 0.9;
+}
+
+.app-main {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2rem;
+  padding: 2rem;
+  max-width: 1600px;
+  margin: 0 auto;
+  width: 100%;
+}
+
+@media (max-width: 1024px) {
+  .app-main {
+    grid-template-columns: 1fr;
+  }
+}
+
+.left-panel,
+.right-panel {
+  background: white;
+  border-radius: 8px;
+  padding: 1.5rem;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+/* File Browser */
+.file-browser h2 {
+  margin-bottom: 1rem;
+  color: #667eea;
+}
+
+.directory-input {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.directory-path-input {
+  flex: 1;
+  padding: 0.75rem;
+  border: 2px solid #ddd;
+  border-radius: 4px;
+  font-size: 1rem;
+}
+
+.directory-path-input:focus {
+  outline: none;
+  border-color: #667eea;
+}
+
+button {
+  padding: 0.75rem 1.5rem;
+  background-color: #667eea;
+  color: white;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 1rem;
+  transition: background-color 0.2s;
+}
+
+button:hover:not(:disabled) {
+  background-color: #5568d3;
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.primary-button {
+  background-color: #667eea;
+}
+
+.secondary-button {
+  background-color: #764ba2;
+}
+
+.convert-button {
+  background-color: #28a745;
+}
+
+.convert-button:hover:not(:disabled) {
+  background-color: #218838;
+}
+
+.error {
+  background-color: #fee;
+  color: #c33;
+  padding: 0.75rem;
+  border-radius: 4px;
+  margin-bottom: 1rem;
+  border: 1px solid #fcc;
+}
+
+.files-section {
+  margin-top: 1.5rem;
+}
+
+.file-controls {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  margin-bottom: 1rem;
+  padding-bottom: 1rem;
+  border-bottom: 2px solid #eee;
+}
+
+.search-container {
+  margin-bottom: 1rem;
+}
+
+.search-input {
+  width: 100%;
+  padding: 0.75rem;
+  border: 2px solid #ddd;
+  border-radius: 4px;
+  font-size: 1rem;
+}
+
+.search-input:focus {
+  outline: none;
+  border-color: #667eea;
+}
+
+.file-type-filter {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 1rem;
+  padding: 0.75rem;
+  background-color: #f9f9f9;
+  border-radius: 4px;
+}
+
+.filter-label {
+  font-weight: 500;
+  color: #666;
+  margin: 0;
+}
+
+.filter-buttons {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.filter-button {
+  padding: 0.5rem 1rem;
+  background-color: white;
+  color: #667eea;
+  border: 2px solid #667eea;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 0.9rem;
+  transition: all 0.2s;
+}
+
+.filter-button:hover {
+  background-color: #f0f0ff;
+}
+
+.filter-button.active {
+  background-color: #667eea;
+  color: white;
+}
+
+.selection-count {
+  margin-left: auto;
+  color: #666;
+  font-weight: 500;
+}
+
+.file-list {
+  max-height: 400px;
+  overflow-y: auto;
+  margin-bottom: 1.5rem;
+}
+
+.file-item {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.75rem;
+  border-bottom: 1px solid #eee;
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+
+.file-item:hover {
+  background-color: #f9f9f9;
+}
+
+.file-item input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  cursor: pointer;
+}
+
+.file-name {
+  flex: 1;
+  font-weight: 500;
+}
+
+.file-size {
+  color: #666;
+  font-size: 0.9rem;
+}
+
+.file-extension {
+  color: #667eea;
+  font-weight: 500;
+  font-size: 0.9rem;
+}
+
+.action-buttons {
+  display: flex;
+  gap: 1rem;
+}
+
+/* Analysis Results */
+.analysis-results h2 {
+  margin-bottom: 1.5rem;
+  color: #667eea;
+}
+
+.analysis-results.loading {
+  text-align: center;
+  padding: 2rem;
+  color: #666;
+}
+
+.summary {
+  display: flex;
+  gap: 2rem;
+  margin-bottom: 2rem;
+  padding: 1rem;
+  background-color: #f9f9f9;
+  border-radius: 4px;
+}
+
+.summary-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.summary-item .label {
+  font-size: 0.9rem;
+  color: #666;
+}
+
+.summary-item .value {
+  font-size: 1.5rem;
+  font-weight: bold;
+  color: #333;
+}
+
+.summary-item .value.success {
+  color: #28a745;
+}
+
+.summary-item .value.error {
+  color: #dc3545;
+}
+
+.section {
+  margin-bottom: 2rem;
+}
+
+.section h3 {
+  margin-bottom: 1rem;
+  color: #764ba2;
+  border-bottom: 2px solid #eee;
+  padding-bottom: 0.5rem;
+}
+
+.instruments-list,
+.patterns-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.instrument-item {
+  padding: 1rem;
+  background-color: #f9f9f9;
+  border-radius: 4px;
+  border-left: 4px solid #667eea;
+}
+
+.instrument-name {
+  font-weight: bold;
+  display: block;
+  margin-bottom: 0.5rem;
+}
+
+.instrument-count {
+  color: #666;
+  font-size: 0.9rem;
+  display: block;
+  margin-bottom: 0.5rem;
+}
+
+.progress-bar {
+  width: 100%;
+  height: 8px;
+  background-color: #e0e0e0;
+  border-radius: 4px;
+  overflow: hidden;
+  margin: 0.5rem 0;
+}
+
+.progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #667eea, #764ba2);
+  transition: width 0.3s;
+}
+
+.percentage {
+  font-size: 0.9rem;
+  color: #666;
+}
+
+.pattern-item {
+  padding: 1rem;
+  background-color: #f9f9f9;
+  border-radius: 4px;
+  border-left: 4px solid #764ba2;
+}
+
+.pattern-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 1rem;
+}
+
+.pattern-index {
+  font-weight: bold;
+  color: #764ba2;
+}
+
+.pattern-occurrence {
+  color: #666;
+  font-size: 0.9rem;
+}
+
+.pattern-notes,
+.pattern-intervals,
+.pattern-files {
+  margin-bottom: 0.75rem;
+}
+
+.pattern-label {
+  font-weight: 500;
+  display: block;
+  margin-bottom: 0.5rem;
+  color: #666;
+}
+
+.note-sequence {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.note-badge {
+  background-color: #667eea;
+  color: white;
+  padding: 0.25rem 0.75rem;
+  border-radius: 12px;
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
+.interval-sequence {
+  font-family: 'Courier New', monospace;
+  color: #333;
+}
+
+.pattern-files ul {
+  list-style: none;
+  padding-left: 0;
+}
+
+.pattern-files li {
+  padding: 0.25rem 0;
+  color: #666;
+  font-size: 0.9rem;
+}
+
+.files-details {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.file-detail-item {
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.file-detail-header {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  background-color: #f9f9f9;
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+
+.file-detail-header:hover {
+  background-color: #f0f0f0;
+}
+
+.expand-icon {
+  transition: transform 0.2s;
+  color: #667eea;
+}
+
+.expand-icon.expanded {
+  transform: rotate(90deg);
+}
+
+.status-badge {
+  margin-left: auto;
+  font-weight: bold;
+}
+
+.status-badge.success {
+  color: #28a745;
+}
+
+.status-badge.error {
+  color: #dc3545;
+}
+
+.file-detail-content {
+  padding: 1rem;
+  background-color: white;
+}
+
+.error-message {
+  color: #dc3545;
+}
+
+.file-instruments {
+  margin-top: 1.5rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid #eee;
+}
+
+.file-instruments h4 {
+  margin-bottom: 1rem;
+  color: #667eea;
+  font-size: 1.1rem;
+}
+
+.instrument-detail {
+  margin-bottom: 1.5rem;
+  padding: 1rem;
+  background-color: #f9f9f9;
+  border-radius: 4px;
+  border-left: 3px solid #667eea;
+}
+
+.instrument-detail:last-child {
+  margin-bottom: 0;
+}
+
+.instrument-detail-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.75rem;
+}
+
+.instrument-detail-header strong {
+  color: #333;
+  font-size: 1rem;
+}
+
+.instrument-meta {
+  color: #666;
+  font-size: 0.9rem;
+}
+
+.notes-display {
+  margin-top: 0.75rem;
+}
+
+.notes-header {
+  margin-bottom: 0.5rem;
+  font-weight: 500;
+  color: #666;
+  font-size: 0.9rem;
+}
+
+.notes-grid {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  overflow-x: auto;
+}
+
+.note-detail-item {
+  padding: 0.5rem;
+  background-color: white;
+  border-radius: 4px;
+  border: 1px solid #ddd;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 150px;
+  flex-shrink: 0;
+}
+
+.note-pitch {
+  font-weight: bold;
+  color: #667eea;
+  font-size: 1rem;
+}
+
+.note-info {
+  font-size: 0.8rem;
+  color: #666;
+}
+
+/* Pattern Generator */
+.pattern-generator {
+  margin-top: 2rem;
+  padding-top: 2rem;
+  border-top: 2px solid #eee;
+}
+
+.pattern-generator h2 {
+  margin-bottom: 1.5rem;
+  color: #764ba2;
+}
+
+.pattern-selector,
+.generator-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.pattern-selector label,
+.generator-controls label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.pattern-selector span,
+.generator-controls span {
+  font-weight: 500;
+  color: #666;
+}
+
+.pattern-selector select,
+.generator-controls input,
+.generator-controls select {
+  padding: 0.75rem;
+  border: 2px solid #ddd;
+  border-radius: 4px;
+  font-size: 1rem;
+}
+
+.pattern-selector select:focus,
+.generator-controls input:focus,
+.generator-controls select:focus {
+  outline: none;
+  border-color: #667eea;
+}
+
+.generate-button {
+  width: 100%;
+  padding: 1rem;
+  font-size: 1.1rem;
+  margin-bottom: 1rem;
+}
+
+.generation-result {
+  padding: 1rem;
+  background-color: #d4edda;
+  border: 1px solid #c3e6cb;
+  border-radius: 4px;
+  margin-top: 1rem;
+}
+
+.success-message {
+  color: #155724;
+  font-weight: 500;
+  margin-bottom: 0.5rem;
+}
+
+.download-link {
+  display: inline-block;
+  padding: 0.5rem 1rem;
+  background-color: #28a745;
+  color: white;
+  text-decoration: none;
+  border-radius: 4px;
+  transition: background-color 0.2s;
+}
+
+.download-link:hover {
+  background-color: #218838;
+}
+
