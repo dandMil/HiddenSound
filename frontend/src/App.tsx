@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { FileBrowser } from './components/FileBrowser';
 import { AnalysisResults } from './components/AnalysisResults';
 import { PatternGenerator } from './components/PatternGenerator';
@@ -55,6 +55,10 @@ function App() {
     }
   };
 
+  const handleCleanAnalyzeComplete = (cleanResult: AnalysisResult) => {
+    setAnalysisResults(cleanResult);
+  };
+
   return (
     <div className="app">
       <header className="app-header">
@@ -68,6 +72,7 @@ function App() {
             onFilesSelected={handleFilesSelected}
             onDirectoryAnalyze={handleDirectoryAnalyze}
             onConversionComplete={handleConversionComplete}
+            onCleanAnalyzeComplete={handleCleanAnalyzeComplete}
           />
         </div>
 

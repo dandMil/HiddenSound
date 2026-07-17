@@ -1,5 +1,11 @@
 import React from 'react';
-import type { AnalysisResult, CommonPattern, CommonInstrument } from '../types';
+import type {
+  AnalysisResult,
+  CommonPattern,
+  CommonInstrument,
+  CleanAnalyzeFileResult,
+  FileAnalysisResult,
+} from '../types';
 
 interface AnalysisResultsProps {
   results: AnalysisResult | null;
@@ -133,7 +139,7 @@ const CommonPatterns: React.FC<{ patterns: CommonPattern[] }> = ({ patterns }) =
   );
 };
 
-const FileDetails: React.FC<{ files: any[] }> = ({ files }) => {
+const FileDetails: React.FC<{ files: Array<FileAnalysisResult | CleanAnalyzeFileResult> }> = ({ files }) => {
   const [expanded, setExpanded] = React.useState<Set<number>>(new Set());
 
   const toggleExpand = (idx: number) => {
@@ -164,52 +170,12 @@ const FileDetails: React.FC<{ files: any[] }> = ({ files }) => {
             </div>
             {expanded.has(idx) && (
               <div className="file-detail-content">
-                {file.success ? (
-                  <>
-                    <p><strong>Instruments:</strong> {file.instruments?.length || 0}</p>
-                    <p><strong>Tempo:</strong> {file.tempo?.toFixed(1)} BPM</p>
-                    <p><strong>Time Signature:</strong> {file.time_signature?.join('/')}</p>
-                    <p><strong>Total Notes:</strong> {file.total_notes}</p>
-                    <p><strong>Duration:</strong> {file.duration?.toFixed(2)}s</p>
-                    
-                    {file.instruments && file.instruments.length > 0 && (
-                      <div className="file-instruments">
-                        <h4>Instruments & Notes</h4>
-                        {file.instruments.map((instrument: any, instIdx: number) => (
-                          <div key={instIdx} className="instrument-detail">
-                            <div className="instrument-detail-header">
-                              <strong>{instrument.name}</strong>
-                              <span className="instrument-meta">
-                                {instrument.note_count} note{instrument.note_count !== 1 ? 's' : ''}
-                                {instrument.is_drum && ' • Drums'}
-                              </span>
-                            </div>
-                            {instrument.notes && instrument.notes.length > 0 && (
-                              <div className="notes-display">
-                                <div className="notes-header">
-                                  <span>Notes:</span>
-                                </div>
-                                <div className="notes-grid">
-                                  {instrument.notes.map((note: any, noteIdx: number) => (
-                                    <div key={noteIdx} className="note-detail-item">
-                                      <span className="note-pitch">{note.pitch_name}</span>
-                                      <span className="note-info">
-                                        Pitch: {note.pitch} • 
-                                        Vel: {note.velocity} • 
-                                        Dur: {note.duration.toFixed(2)}s
-                                      </span>
-                                    </div>
-                                  ))}
-                                </div>
-                              </div>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </>
-                ) : (
+                {!file.success ? (
                   <p className="error-message">Error: {file.error}</p>
+                ) : isCleanAnalyzeResult(file) ? (
+                  <CleanAnalyzeDetail file={file} />
+                ) : (
+                  <StandardAnalysisDetail file={file} />
                 )}
               </div>
             )}
@@ -219,4 +185,95 @@ const FileDetails: React.FC<{ files: any[] }> = ({ files }) => {
     </div>
   );
 };
+
+const isCleanAnalyzeResult = (file: FileAnalysisResult | CleanAnalyzeFileResult): file is CleanAnalyzeFileResult => {
+  return typeof (file as CleanAnalyzeFileResult).cleaned_midi_filename === 'string' || !!(file as CleanAnalyzeFileResult).artifact_report;
+};
+
+const StandardAnalysisDetail: React.FC<{ file: FileAnalysisResult }> = ({ file }) => (
+  <>
+    <p><strong>Instruments:</strong> {file.instruments?.length || 0}</p>
+    <p><strong>Tempo:</strong> {file.tempo?.toFixed(1)} BPM</p>
+    <p><strong>Time Signature:</strong> {file.time_signature?.join('/')}</p>
+    <p><strong>Total Notes:</strong> {file.total_notes}</p>
+    <p><strong>Duration:</strong> {file.duration?.toFixed(2)}s</p>
+    {file.instruments && file.instruments.length > 0 && <InstrumentList instruments={file.instruments} />}
+  </>
+);
+
+const CleanAnalyzeDetail: React.FC<{ file: CleanAnalyzeFileResult }> = ({ file }) => (
+  <>
+    {file.summary && (
+      <>
+        <p><strong>Notes Before:</strong> {file.summary.notes_before}</p>
+        <p><strong>Notes After:</strong> {file.summary.notes_after}</p>
+        <p><strong>Delta:</strong> {file.summary.notes_delta}</p>
+      </>
+    )}
+    {file.artifact_report && (
+      <div>
+        <p><strong>Cleanup Preset:</strong> {file.artifact_report.preset}</p>
+        <p><strong>Artifact Score:</strong> {file.artifact_report.artifact_score.toFixed(1)} ({file.artifact_report.severity})</p>
+        <p>
+          <strong>Rule Counts:</strong> short={file.artifact_report.notes_removed_short}, retriggers={file.artifact_report.retrigger_merges}, velocity={file.artifact_report.velocity_clamped}, range={file.artifact_report.range_trimmed}, overlaps={file.artifact_report.overlap_trims}
+        </p>
+      </div>
+    )}
+    {file.cleaned_midi_download && file.cleaned_midi_filename && (
+      <p>
+        <a href={file.cleaned_midi_download} download>
+          Download cleaned MIDI: {file.cleaned_midi_filename}
+        </a>
+      </p>
+    )}
+    {file.cleaned_analysis && (
+      <>
+        <h4>Cleaned MIDI Details</h4>
+        <StandardAnalysisDetail file={file.cleaned_analysis} />
+      </>
+    )}
+    {file.original_analysis && (
+      <>
+        <h4>Original MIDI Snapshot</h4>
+        <p><strong>Instruments:</strong> {file.original_analysis.instruments?.length || 0}</p>
+        <p><strong>Tempo:</strong> {file.original_analysis.tempo?.toFixed(1)} BPM</p>
+        <p><strong>Total Notes:</strong> {file.original_analysis.total_notes}</p>
+      </>
+    )}
+  </>
+);
+
+const InstrumentList: React.FC<{ instruments: any[] }> = ({ instruments }) => (
+  <div className="file-instruments">
+    <h4>Instruments & Notes</h4>
+    {instruments.map((instrument: any, instIdx: number) => (
+      <div key={instIdx} className="instrument-detail">
+        <div className="instrument-detail-header">
+          <strong>{instrument.name}</strong>
+          <span className="instrument-meta">
+            {instrument.note_count} note{instrument.note_count !== 1 ? 's' : ''}
+            {instrument.is_drum && ' • Drums'}
+          </span>
+        </div>
+        {instrument.notes && instrument.notes.length > 0 && (
+          <div className="notes-display">
+            <div className="notes-header">
+              <span>Notes:</span>
+            </div>
+            <div className="notes-grid">
+              {instrument.notes.map((note: any, noteIdx: number) => (
+                <div key={noteIdx} className="note-detail-item">
+                  <span className="note-pitch">{note.pitch_name}</span>
+                  <span className="note-info">
+                    Pitch: {note.pitch} • Vel: {note.velocity} • Dur: {note.duration.toFixed(2)}s
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    ))}
+  </div>
+);
 

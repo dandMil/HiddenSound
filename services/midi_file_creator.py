@@ -140,13 +140,16 @@ def wav_to_midi(
     """
     Convert a WAV audio file (single instrument stem) to MIDI and JSON note rows.
     
+    NOTE: This function does NOT modify or delete the original WAV file.
+    It reads the WAV file and creates a NEW MIDI file. The original file remains unchanged.
+    
     This function automatically detects tempo and time signature from the audio,
     then uses pitch detection and onset detection to extract notes.
     Works best for monophonic or single-instrument stems.
     
     Args:
-        wav_file: Path to input WAV file
-        output_midi: Path to save output MIDI file
+        wav_file: Path to input WAV file (read-only, not modified)
+        output_midi: Path to save output MIDI file (new file created)
         tempo: BPM for the output MIDI. If None, will be auto-detected from audio (default: None)
         time_signature: Tuple of (numerator, denominator) for time signature. 
                        If None, will be auto-detected from audio (default: None)
@@ -157,7 +160,7 @@ def wav_to_midi(
     Returns:
         Tuple of (PrettyMIDI object, list of note row dictionaries)
     """
-    # Load audio file
+    # Load audio file (read-only operation)
     y, sr = librosa.load(wav_file, sr=None)
     print(f"Loaded audio file: {wav_file} (sample rate: {sr} Hz, duration: {len(y)/sr:.2f}s)")
     

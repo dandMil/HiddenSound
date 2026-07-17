@@ -1,6 +1,7 @@
 """Pattern analysis service for analyzing multiple MIDI/WAV files and finding common patterns."""
 
 import os
+import copy
 from collections import defaultdict, Counter
 from pathlib import Path
 from typing import Dict, List, Tuple, Any, Optional
@@ -70,6 +71,9 @@ class PatternAnalyzer:
         """
         Analyze a single MIDI or WAV file.
         
+        NOTE: This function is READ-ONLY - it does not modify, move, or delete the original file.
+        Any temporary files created during processing are cleaned up automatically.
+        
         Args:
             file_path: Path to the MIDI or WAV file
             
@@ -99,7 +103,11 @@ class PatternAnalyzer:
             raise
     
     def _analyze_midi(self, file_path: str) -> Dict[str, Any]:
-        """Analyze a MIDI file."""
+        """
+        Analyze a MIDI file.
+        
+        NOTE: Read-only operation - does not modify the original file.
+        """
         midi_start = time.time()
         logger.debug(f"    Loading MIDI file: {file_path}")
         try:
@@ -114,18 +122,37 @@ class PatternAnalyzer:
                 "success": False
             }
         
+        result = self._build_midi_analysis_result(pm, file_path, update_counters=True)
+        midi_elapsed = time.time() - midi_start
+        
+        logger.debug(
+            "    MIDI analysis complete: %d instruments, %d notes, tempo=%.2f, duration=%.2fs",
+            len(result.get("instruments", [])),
+            int(result.get("total_notes", 0)),
+            float(result.get("tempo", 120.0)),
+            midi_elapsed,
+        )
+        self.analyzed_files.append(result)
+        return result
+
+    def _build_midi_analysis_result(
+        self,
+        pm: pretty_midi.PrettyMIDI,
+        file_path: str,
+        update_counters: bool = False
+    ) -> Dict[str, Any]:
+        """Build an analysis dictionary from an in-memory PrettyMIDI object."""
         instruments_info = []
         all_notes = []
-        
+
         logger.debug(f"    Processing {len(pm.instruments)} instrument(s)...")
         for idx, instrument in enumerate(pm.instruments):
             instrument_name = instrument.name or f"Instrument {idx}"
             program = instrument.program
             is_drum = instrument.is_drum
-            
-            # Extract note patterns
+
             notes = []
-            for note in instrument.notes:
+            for note in sorted(instrument.notes, key=lambda n: (n.start, n.pitch)):
                 note_info = {
                     "pitch": int(note.pitch),
                     "pitch_name": pretty_midi.note_number_to_name(int(note.pitch)),
@@ -136,15 +163,13 @@ class PatternAnalyzer:
                 }
                 notes.append(note_info)
                 all_notes.append(note_info)
-            
-                # Extract note sequences (patterns)
+
             if len(notes) > 0:
-                # Create pitch sequence pattern
-                pitch_sequence = tuple([int(n["pitch"]) for n in notes[:16]])  # First 16 notes as pattern
+                pitch_sequence = tuple([int(n["pitch"]) for n in notes[:16]])
                 intervals = []
                 for i in range(1, min(len(notes), 16)):
                     intervals.append(int(notes[i]["pitch"] - notes[i-1]["pitch"]))
-                
+
                 instruments_info.append({
                     "index": idx,
                     "name": instrument_name,
@@ -153,24 +178,22 @@ class PatternAnalyzer:
                     "note_count": len(notes),
                     "pitch_sequence": pitch_sequence,
                     "intervals": intervals,
-                    "notes": notes[:50]  # Limit to first 50 notes for storage
+                    "notes": notes[:50]
                 })
-                
-                # Track instrument usage
-                instrument_key = f"{instrument_name} (Program {program})"
-                if is_drum:
-                    instrument_key = "Drums"
-                self.instrument_counter[instrument_key] += 1
-        
-        # Extract tempo and time signature
-        tempo = pm.estimate_tempo() if hasattr(pm, 'estimate_tempo') else 120.0
+
+                if update_counters:
+                    instrument_key = f"{instrument_name} (Program {program})"
+                    if is_drum:
+                        instrument_key = "Drums"
+                    self.instrument_counter[instrument_key] += 1
+
+        tempo = pm.estimate_tempo() if hasattr(pm, "estimate_tempo") else 120.0
         time_sig = (4, 4)
         if pm.time_signature_changes:
             ts = pm.time_signature_changes[0]
             time_sig = (int(ts.numerator), int(ts.denominator))
-        
-        midi_elapsed = time.time() - midi_start
-        result = {
+
+        return {
             "file": file_path,
             "success": True,
             "instruments": instruments_info,
@@ -179,24 +202,228 @@ class PatternAnalyzer:
             "total_notes": len(all_notes),
             "duration": pm.get_end_time()
         }
-        
-        logger.debug(f"    MIDI analysis complete: {len(instruments_info)} instruments, {len(all_notes)} notes, tempo={tempo}, duration={midi_elapsed:.2f}s")
-        self.analyzed_files.append(result)
-        return result
+
+    def _get_cleanup_settings(self, preset: str, overrides: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        """Resolve cleanup settings from preset + optional overrides."""
+        presets: Dict[str, Dict[str, Any]] = {
+            "light": {
+                "min_duration_ms": 45,
+                "retrigger_window_ms": 35,
+                "velocity_low_percentile": 2,
+                "velocity_high_percentile": 98,
+                "enforce_bass_monophonic": False,
+                "trim_out_of_range": True,
+            },
+            "balanced": {
+                "min_duration_ms": 60,
+                "retrigger_window_ms": 50,
+                "velocity_low_percentile": 5,
+                "velocity_high_percentile": 95,
+                "enforce_bass_monophonic": True,
+                "trim_out_of_range": True,
+            },
+            "strict": {
+                "min_duration_ms": 80,
+                "retrigger_window_ms": 70,
+                "velocity_low_percentile": 10,
+                "velocity_high_percentile": 90,
+                "enforce_bass_monophonic": True,
+                "trim_out_of_range": True,
+            },
+        }
+        chosen = presets.get(preset, presets["balanced"]).copy()
+        if overrides:
+            for key, value in overrides.items():
+                if key in chosen and value is not None:
+                    chosen[key] = value
+        return chosen
+
+    def _infer_track_role(self, instrument: pretty_midi.Instrument) -> str:
+        """Infer a coarse track role for conservative cleanup rules."""
+        name = (instrument.name or "").lower()
+        if instrument.is_drum:
+            return "drums"
+        if 32 <= instrument.program <= 39 or "bass" in name:
+            return "bass"
+        if any(token in name for token in ["lead", "vocal", "melody"]):
+            return "lead"
+        if any(token in name for token in ["pad", "chord", "keys", "piano"]):
+            return "harmony"
+        return "melodic"
+
+    def clean_midi_for_daw(
+        self,
+        midi_file: str,
+        preset: str = "balanced",
+        overrides: Optional[Dict[str, Any]] = None
+    ) -> Dict[str, Any]:
+        """Clean a MIDI file and return before/after analyses and diagnostics."""
+        pm_original = load_pretty_midi(midi_file)
+        pm_cleaned = copy.deepcopy(pm_original)
+        settings = self._get_cleanup_settings(preset, overrides)
+
+        min_duration = float(settings["min_duration_ms"]) / 1000.0
+        retrigger_window = float(settings["retrigger_window_ms"]) / 1000.0
+        low_pct = float(settings["velocity_low_percentile"])
+        high_pct = float(settings["velocity_high_percentile"])
+
+        report: Dict[str, Any] = {
+            "preset": preset if preset in ("light", "balanced", "strict") else "balanced",
+            "settings": settings,
+            "notes_removed_short": 0,
+            "retrigger_merges": 0,
+            "velocity_clamped": 0,
+            "range_trimmed": 0,
+            "overlap_trims": 0,
+            "tracks_processed": 0,
+            "tracks_with_changes": 0,
+            "track_reports": []
+        }
+
+        for idx, instrument in enumerate(pm_cleaned.instruments):
+            original_notes = sorted(instrument.notes, key=lambda n: (n.start, n.pitch))
+            role = self._infer_track_role(instrument)
+            report["tracks_processed"] += 1
+
+            track_removed_short = 0
+            track_retrigger_merges = 0
+            track_velocity_clamped = 0
+            track_range_trimmed = 0
+            track_overlap_trims = 0
+
+            notes = [n for n in original_notes if (n.end - n.start) >= min_duration]
+            track_removed_short = len(original_notes) - len(notes)
+
+            merged_notes: List[pretty_midi.Note] = []
+            for note in notes:
+                if (
+                    merged_notes
+                    and note.pitch == merged_notes[-1].pitch
+                    and (note.start - merged_notes[-1].end) <= retrigger_window
+                ):
+                    merged_notes[-1].end = max(merged_notes[-1].end, note.end)
+                    merged_notes[-1].velocity = int(round((merged_notes[-1].velocity + note.velocity) / 2))
+                    track_retrigger_merges += 1
+                else:
+                    merged_notes.append(note)
+            notes = merged_notes
+
+            if notes:
+                velocities = np.array([n.velocity for n in notes], dtype=float)
+                low_bound = int(np.percentile(velocities, low_pct))
+                high_bound = int(np.percentile(velocities, high_pct))
+                for note in notes:
+                    clamped = int(min(max(note.velocity, low_bound), high_bound))
+                    if clamped != note.velocity:
+                        track_velocity_clamped += 1
+                        note.velocity = clamped
+
+            if settings["trim_out_of_range"]:
+                if role == "bass":
+                    low_pitch, high_pitch = 28, 60
+                elif role == "lead":
+                    low_pitch, high_pitch = 45, 96
+                elif role == "harmony":
+                    low_pitch, high_pitch = 36, 96
+                elif role == "drums":
+                    low_pitch, high_pitch = 0, 127
+                else:
+                    low_pitch, high_pitch = 30, 108
+
+                trimmed = []
+                for note in notes:
+                    if low_pitch <= note.pitch <= high_pitch:
+                        trimmed.append(note)
+                    else:
+                        track_range_trimmed += 1
+                notes = trimmed
+
+            if settings["enforce_bass_monophonic"] and role == "bass":
+                for i in range(1, len(notes)):
+                    prev_note = notes[i - 1]
+                    note = notes[i]
+                    if note.start < prev_note.end:
+                        prev_note.end = max(prev_note.start, note.start)
+                        track_overlap_trims += 1
+
+            notes = [n for n in notes if n.end > n.start]
+            instrument.notes = notes
+
+            changed = any(
+                count > 0
+                for count in (
+                    track_removed_short,
+                    track_retrigger_merges,
+                    track_velocity_clamped,
+                    track_range_trimmed,
+                    track_overlap_trims,
+                )
+            )
+            if changed:
+                report["tracks_with_changes"] += 1
+
+            report["notes_removed_short"] += track_removed_short
+            report["retrigger_merges"] += track_retrigger_merges
+            report["velocity_clamped"] += track_velocity_clamped
+            report["range_trimmed"] += track_range_trimmed
+            report["overlap_trims"] += track_overlap_trims
+            report["track_reports"].append({
+                "track_index": idx,
+                "track_name": instrument.name or f"Instrument {idx}",
+                "role": role,
+                "notes_before": len(original_notes),
+                "notes_after": len(notes),
+                "notes_removed_short": track_removed_short,
+                "retrigger_merges": track_retrigger_merges,
+                "velocity_clamped": track_velocity_clamped,
+                "range_trimmed": track_range_trimmed,
+                "overlap_trims": track_overlap_trims,
+                "changed": changed,
+            })
+
+        report["artifact_score"] = (
+            report["notes_removed_short"] * 1.0
+            + report["retrigger_merges"] * 1.25
+            + report["velocity_clamped"] * 0.5
+            + report["range_trimmed"] * 1.5
+            + report["overlap_trims"] * 1.0
+        )
+        report["severity"] = (
+            "high" if report["artifact_score"] >= 120
+            else "medium" if report["artifact_score"] >= 40
+            else "low"
+        )
+
+        original_analysis = self._build_midi_analysis_result(pm_original, midi_file, update_counters=False)
+        cleaned_analysis = self._build_midi_analysis_result(pm_cleaned, midi_file, update_counters=False)
+        cleaned_analysis["source"] = "cleaned_midi"
+        original_analysis["source"] = "original_midi"
+
+        return {
+            "pm_cleaned": pm_cleaned,
+            "original_analysis": original_analysis,
+            "cleaned_analysis": cleaned_analysis,
+            "artifact_report": report
+        }
     
     def _analyze_audio(self, file_path: str) -> Dict[str, Any]:
-        """Analyze an audio file by converting to MIDI first."""
+        """
+        Analyze an audio file by converting to MIDI first.
+        
+        NOTE: Read-only operation - does not modify the original file.
+        Creates a temporary MIDI file for analysis and cleans it up automatically.
+        """
         audio_start = time.time()
         logger.debug(f"    Converting audio to MIDI: {file_path}")
         try:
-            # Convert WAV to MIDI
+            # Convert WAV to MIDI (creates temporary file, does not modify original)
             conversion_start = time.time()
             temp_midi = str(Path(file_path).with_suffix('.temp.mid'))
             pm, note_rows = wav_to_midi(file_path, temp_midi)
             conversion_time = time.time() - conversion_start
             logger.debug(f"    Audio-to-MIDI conversion completed in {conversion_time:.2f}s")
             
-            # Clean up temp file
+            # Clean up temp file (temporary file only, original file unchanged)
             if os.path.exists(temp_midi):
                 os.remove(temp_midi)
             

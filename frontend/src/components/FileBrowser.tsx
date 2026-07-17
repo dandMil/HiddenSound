@@ -1,14 +1,20 @@
-import React, { useState } from 'react';
-import type { FileInfo } from '../types';
+import React, { useRef, useState } from 'react';
+import type { CleanupPreset, FileInfo } from '../types';
 import { api } from '../api/client';
 
 interface FileBrowserProps {
   onFilesSelected: (files: string[]) => void;
   onDirectoryAnalyze: (directory: string) => void;
   onConversionComplete?: (result: any) => void;
+  onCleanAnalyzeComplete?: (result: any) => void;
 }
 
-export const FileBrowser: React.FC<FileBrowserProps> = ({ onFilesSelected, onDirectoryAnalyze, onConversionComplete }) => {
+export const FileBrowser: React.FC<FileBrowserProps> = ({
+  onFilesSelected,
+  onDirectoryAnalyze,
+  onConversionComplete,
+  onCleanAnalyzeComplete
+}) => {
   const [directory, setDirectory] = useState('/Users/dandmil/Desktop/music_stems');
   const [files, setFiles] = useState<FileInfo[]>([]);
   const [selectedFiles, setSelectedFiles] = useState<Set<string>>(new Set());
@@ -17,34 +23,56 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({ onFilesSelected, onDir
   const [searchQuery, setSearchQuery] = useState('');
   const [fileTypeFilter, setFileTypeFilter] = useState<'all' | 'wav' | 'mid'>('all');
   const [converting, setConverting] = useState<string | null>(null);
+  const [sourceDirectory, setSourceDirectory] = useState('/Users/dandmil/Downloads');
+  const [organizing, setOrganizing] = useState(false);
+  const [cleanPreset, setCleanPreset] = useState<CleanupPreset>('balanced');
+  const [cleaningMidi, setCleaningMidi] = useState(false);
+  const loadRequestRef = useRef(0);
 
-  const loadFiles = async () => {
-    if (!directory.trim()) {
+  const loadFiles = async (targetDirectory?: string) => {
+    const directoryToLoad = (targetDirectory ?? directory).trim();
+    if (!directoryToLoad) {
       setError('Please enter a directory path');
+      setFiles([]);
+      setSelectedFiles(new Set());
       return;
     }
 
+    const requestId = ++loadRequestRef.current;
     setLoading(true);
     setError(null);
     try {
-      const result = await api.listFiles(directory);
-      setFiles(result.files);
-      setSelectedFiles(new Set());
+      const result = await api.listFiles(directoryToLoad);
+      // Ignore stale responses if a newer request was fired.
+      if (requestId !== loadRequestRef.current) {
+        return;
+      }
+      setFiles(result.files ?? []);
+      setSelectedFiles(prev => {
+        const valid = new Set(result.files.map(f => f.path));
+        return new Set(Array.from(prev).filter(path => valid.has(path)));
+      });
     } catch (err: any) {
-      setError(err.response?.data?.detail || err.message || 'Failed to load files');
+      if (requestId === loadRequestRef.current) {
+        setError(err.response?.data?.detail || err.message || 'Failed to load files');
+      }
     } finally {
-      setLoading(false);
+      if (requestId === loadRequestRef.current) {
+        setLoading(false);
+      }
     }
   };
 
   const toggleFile = (filePath: string) => {
-    const newSelected = new Set(selectedFiles);
-    if (newSelected.has(filePath)) {
-      newSelected.delete(filePath);
-    } else {
-      newSelected.add(filePath);
-    }
-    setSelectedFiles(newSelected);
+    setSelectedFiles(prevSelected => {
+      const newSelected = new Set(prevSelected);
+      if (newSelected.has(filePath)) {
+        newSelected.delete(filePath);
+      } else {
+        newSelected.add(filePath);
+      }
+      return newSelected;
+    });
   };
 
   const selectAll = () => {
@@ -95,15 +123,76 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({ onFilesSelected, onDir
     }
   };
 
+  const handleOrganizeFiles = async () => {
+    if (!sourceDirectory.trim()) {
+      setError('Please enter a source directory path');
+      return;
+    }
+    if (!directory.trim()) {
+      setError('Please enter a destination directory path');
+      return;
+    }
+
+    setOrganizing(true);
+    setError(null);
+    try {
+      const result = await api.organizeFiles(sourceDirectory, directory);
+      
+      if (result.success) {
+        // Reload files to show newly moved items
+        await loadFiles();
+        alert(`Successfully moved ${result.moved_count} item(s) to ${directory}`);
+      } else {
+        const errorMsg = result.errors ? result.errors.join('\n') : 'Some errors occurred while organizing files';
+        setError(errorMsg);
+        if (result.moved_count > 0) {
+          await loadFiles();
+        }
+      }
+    } catch (err: any) {
+      setError(err.response?.data?.detail || err.message || 'Failed to organize files');
+    } finally {
+      setOrganizing(false);
+    }
+  };
+
+  const handleCleanAnalyzeMidi = async () => {
+    if (selectedMidiFiles.length === 0) {
+      setError('Select at least one MIDI file to clean and analyze');
+      return;
+    }
+    setCleaningMidi(true);
+    setError(null);
+    try {
+      const result = await api.cleanAnalyzeMidi(selectedMidiFiles, cleanPreset);
+      if (onCleanAnalyzeComplete) {
+        onCleanAnalyzeComplete(result);
+      }
+    } catch (err: any) {
+      setError(err.response?.data?.detail || err.message || 'Failed to clean and analyze MIDI files');
+    } finally {
+      setCleaningMidi(false);
+    }
+  };
+
   // Get selected WAV files
   const selectedWavFiles = Array.from(selectedFiles).filter(filePath => {
     const file = files.find(f => f.path === filePath);
     return file && file.extension.toLowerCase() === '.wav';
   });
+  const selectedMidiFiles = Array.from(selectedFiles).filter(filePath => {
+    const file = files.find(f => f.path === filePath);
+    return file && file.extension.toLowerCase() === '.mid';
+  });
 
   // Filter files based on search query and file type
   const filteredFiles = files.filter(file => {
-    const matchesSearch = file.name.toLowerCase().includes(searchQuery.toLowerCase());
+    const normalizedQuery = searchQuery.trim().toLowerCase();
+    const matchesSearch =
+      normalizedQuery.length === 0 ||
+      file.name.toLowerCase().includes(normalizedQuery) ||
+      file.path.toLowerCase().includes(normalizedQuery) ||
+      file.extension.toLowerCase().includes(normalizedQuery);
     const matchesType = fileTypeFilter === 'all' || 
                        file.extension.toLowerCase() === `.${fileTypeFilter.toLowerCase()}`;
     return matchesSearch && matchesType;
@@ -118,15 +207,56 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({ onFilesSelected, onDir
           type="text"
           value={directory}
           onChange={(e) => setDirectory(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              void loadFiles();
+            }
+          }}
           placeholder="Enter directory path (e.g., /path/to/music)"
           className="directory-path-input"
         />
-        <button onClick={loadFiles} disabled={loading}>
+        <button onClick={() => void loadFiles()} disabled={loading}>
           {loading ? 'Loading...' : 'Load Files'}
         </button>
       </div>
 
       {error && <div className="error">{error}</div>}
+
+      <div className="organize-section">
+        <h3>Organize Files</h3>
+        <p className="organize-description">
+          Move Stems folders, .mp4, .wav, .zip, and .mid files from source to destination directory
+        </p>
+        <div className="organize-grid">
+          <div className="organize-field">
+            <label>Source Directory:</label>
+            <input
+              type="text"
+              value={sourceDirectory}
+              onChange={(e) => setSourceDirectory(e.target.value)}
+              placeholder="/Users/dandmil/Downloads"
+              className="directory-path-input"
+            />
+          </div>
+          <div className="organize-field">
+            <label>Destination Directory:</label>
+            <input
+              type="text"
+              value={directory}
+              onChange={(e) => setDirectory(e.target.value)}
+              placeholder="/Users/dandmil/Desktop/music_stems"
+              className="directory-path-input"
+            />
+          </div>
+          <button
+            onClick={handleOrganizeFiles}
+            disabled={organizing}
+            className="primary-button organize-files-btn"
+          >
+            {organizing ? 'Organizing...' : 'Organize Files'}
+          </button>
+        </div>
+      </div>
 
       {files.length > 0 && (
         <div className="files-section">
@@ -175,16 +305,19 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({ onFilesSelected, onDir
 
           <div className="file-list">
             {filteredFiles.map((file) => (
-              <label key={file.path} className="file-item">
+              <div key={file.path} className="file-item">
                 <input
                   type="checkbox"
+                  id={`file-checkbox-${file.path}`}
                   checked={selectedFiles.has(file.path)}
                   onChange={() => toggleFile(file.path)}
                 />
-                <span className="file-name">{file.name}</span>
-                <span className="file-size">{(file.size / 1024).toFixed(1)} KB</span>
-                <span className="file-extension">{file.extension}</span>
-              </label>
+                <label htmlFor={`file-checkbox-${file.path}`} style={{ flex: 1, display: 'flex', alignItems: 'center', gap: '1rem', cursor: 'pointer' }}>
+                  <span className="file-name">{file.name}</span>
+                  <span className="file-size">{(file.size / 1024).toFixed(1)} KB</span>
+                  <span className="file-extension">{file.extension}</span>
+                </label>
+              </div>
             ))}
           </div>
 
@@ -215,6 +348,26 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({ onFilesSelected, onDir
               >
                 {converting ? `Converting ${converting.split('/').pop()}...` : `Convert to MIDI (${selectedWavFiles.length})`}
               </button>
+            )}
+            {selectedMidiFiles.length > 0 && (
+              <>
+                <select
+                  value={cleanPreset}
+                  onChange={(e) => setCleanPreset(e.target.value as CleanupPreset)}
+                  className="cleanup-preset-select"
+                >
+                  <option value="light">Cleanup: Light</option>
+                  <option value="balanced">Cleanup: Balanced</option>
+                  <option value="strict">Cleanup: Strict</option>
+                </select>
+                <button
+                  onClick={handleCleanAnalyzeMidi}
+                  disabled={cleaningMidi}
+                  className="convert-button"
+                >
+                  {cleaningMidi ? 'Cleaning MIDI...' : `Clean + Analyze MIDI (${selectedMidiFiles.length})`}
+                </button>
+              </>
             )}
           </div>
         </div>

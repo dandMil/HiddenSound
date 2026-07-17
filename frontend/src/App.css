@@ -652,3 +652,268 @@ button:disabled {
   background-color: #218838;
 }
 
+/* ==========================================
+   Dark Magenta Glass Theme Overrides
+   ========================================== */
+
+:root {
+  --bg-base: #07030d;
+  --bg-elev: #11071d;
+  --glass: rgba(255, 255, 255, 0.08);
+  --glass-strong: rgba(255, 255, 255, 0.14);
+  --text-primary: #f8ecff;
+  --text-secondary: #d4bde4;
+  --muted: #b792ca;
+  --magenta: #ff1fbf;
+  --magenta-strong: #ff00b3;
+  --violet: #9b3fff;
+  --success: #57f2a6;
+  --danger: #ff6f9f;
+  --border-glass: rgba(255, 255, 255, 0.18);
+  --shadow: 0 16px 50px rgba(0, 0, 0, 0.5);
+}
+
+body {
+  background:
+    radial-gradient(circle at 12% 10%, rgba(255, 0, 179, 0.18), transparent 35%),
+    radial-gradient(circle at 85% 5%, rgba(155, 63, 255, 0.2), transparent 32%),
+    linear-gradient(180deg, #0a0611 0%, #07030d 55%, #06020b 100%);
+  color: var(--text-primary);
+}
+
+.app-header {
+  background: linear-gradient(135deg, rgba(255, 0, 179, 0.26), rgba(126, 58, 242, 0.24));
+  border-bottom: 1px solid var(--border-glass);
+  backdrop-filter: blur(14px);
+  box-shadow: var(--shadow);
+}
+
+.left-panel,
+.right-panel,
+.file-detail-item,
+.instrument-item,
+.pattern-item,
+.instrument-detail,
+.summary,
+.generation-result,
+.organize-section,
+.file-type-filter {
+  background: var(--glass);
+  border: 1px solid var(--border-glass);
+  backdrop-filter: blur(12px);
+  box-shadow: var(--shadow);
+}
+
+.left-panel,
+.right-panel {
+  border-radius: 16px;
+}
+
+.app-header p,
+.filter-label,
+.selection-count,
+.summary-item .label,
+.pattern-label,
+.instrument-count,
+.percentage,
+.notes-header,
+.note-info,
+.pattern-occurrence,
+.pattern-files li {
+  color: var(--text-secondary);
+}
+
+.file-browser h2,
+.analysis-results h2,
+.file-instruments h4,
+.section h3,
+.pattern-generator h2,
+.pattern-index {
+  color: #ffd7f5;
+}
+
+.section h3,
+.file-controls,
+.file-instruments,
+.pattern-generator {
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+.summary-item .value {
+  color: var(--text-primary);
+}
+
+.summary-item .value.success,
+.status-badge.success {
+  color: var(--success);
+}
+
+.summary-item .value.error,
+.status-badge.error,
+.error-message {
+  color: var(--danger);
+}
+
+.directory-path-input,
+.search-input,
+.pattern-selector select,
+.generator-controls input,
+.generator-controls select,
+.cleanup-preset-select {
+  background: rgba(14, 8, 24, 0.8);
+  color: var(--text-primary);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 10px;
+}
+
+.directory-path-input::placeholder,
+.search-input::placeholder,
+.generator-controls input::placeholder {
+  color: var(--muted);
+}
+
+.directory-path-input:focus,
+.search-input:focus,
+.pattern-selector select:focus,
+.generator-controls input:focus,
+.generator-controls select:focus,
+.cleanup-preset-select:focus {
+  border-color: rgba(255, 31, 191, 0.88);
+  box-shadow: 0 0 0 3px rgba(255, 31, 191, 0.2);
+}
+
+button,
+.download-link {
+  background: linear-gradient(135deg, var(--magenta), var(--violet));
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 10px;
+  color: white;
+  box-shadow: 0 10px 30px rgba(255, 0, 179, 0.35);
+}
+
+button:hover:not(:disabled),
+.download-link:hover {
+  background: linear-gradient(135deg, var(--magenta-strong), #ad37ff);
+}
+
+.secondary-button {
+  background: linear-gradient(135deg, #bc2aff, #7a31ff);
+}
+
+.convert-button {
+  background: linear-gradient(135deg, #ff2a9f, #d600ff);
+}
+
+.filter-button {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 31, 191, 0.75);
+  color: #ffc3ed;
+}
+
+.filter-button:hover {
+  background: rgba(255, 31, 191, 0.16);
+}
+
+.filter-button.active {
+  background: linear-gradient(135deg, var(--magenta), var(--violet));
+  border-color: rgba(255, 255, 255, 0.4);
+}
+
+.file-item,
+.file-detail-header,
+.note-detail-item {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+.file-item:hover,
+.file-detail-header:hover {
+  background: rgba(255, 31, 191, 0.1);
+}
+
+.note-badge,
+.file-extension,
+.note-pitch,
+.expand-icon {
+  color: #ffd9f5;
+}
+
+.note-badge {
+  background: linear-gradient(135deg, #e61bb3, #882eff);
+}
+
+.progress-bar {
+  background-color: rgba(255, 255, 255, 0.12);
+}
+
+.progress-fill {
+  background: linear-gradient(90deg, #ff2bb2, #8a3dff);
+}
+
+.interval-sequence {
+  color: #ffd9f5;
+}
+
+.error {
+  background: rgba(255, 80, 140, 0.18);
+  color: #ffd4e2;
+  border-color: rgba(255, 80, 140, 0.45);
+}
+
+.generation-result {
+  background: rgba(87, 242, 166, 0.12);
+  border-color: rgba(87, 242, 166, 0.38);
+}
+
+.success-message {
+  color: #baf7d9;
+}
+
+.organize-section {
+  margin-top: 20px;
+  padding: 15px;
+  border-radius: 12px;
+}
+
+.organize-section h3 {
+  margin-top: 0;
+  color: #ffd9f5;
+}
+
+.organize-description {
+  font-size: 14px;
+  color: var(--text-secondary);
+  margin-bottom: 10px;
+}
+
+.organize-grid {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.organize-field {
+  flex: 1;
+  min-width: 200px;
+}
+
+.organize-field label {
+  display: block;
+  margin-bottom: 5px;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+.organize-files-btn {
+  align-self: flex-end;
+  margin-top: 20px;
+}
+
+@media (max-width: 768px) {
+  .organize-files-btn {
+    width: 100%;
+    margin-top: 0;
+  }
+}
+

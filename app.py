@@ -8,6 +8,7 @@ from pydantic import BaseModel
 from typing import List, Optional, Dict, Any
 from pathlib import Path
 import os
+import shutil
 from dotenv import load_dotenv
 import numpy as np
 import logging
@@ -84,6 +85,19 @@ class GeneratePatternRequest(BaseModel):
     measures: int = 4
     output_filename: str = "inspired_pattern.mid"
 
+class MidiCleanupSettings(BaseModel):
+    min_duration_ms: Optional[int] = None
+    retrigger_window_ms: Optional[int] = None
+    velocity_low_percentile: Optional[int] = None
+    velocity_high_percentile: Optional[int] = None
+    enforce_bass_monophonic: Optional[bool] = None
+    trim_out_of_range: Optional[bool] = None
+
+class CleanAnalyzeMidiRequest(BaseModel):
+    files: List[str]
+    preset: str = "balanced"  # light | balanced | strict
+    settings: Optional[MidiCleanupSettings] = None
+
 
 @app.get("/")
 async def root():
@@ -125,10 +139,12 @@ async def list_files(
         for ext in extensions:
             files.extend(dir_path.glob(f"*{ext}"))
             files.extend(dir_path.glob(f"**/*{ext}"))
+        # Deduplicate in case top-level files are matched by both patterns.
+        unique_files = sorted(set(files))
         
         # Return relative paths and file info
         file_list = []
-        for file_path in sorted(files):
+        for file_path in unique_files:
             file_list.append({
                 "path": str(file_path),
                 "name": file_path.name,
@@ -149,6 +165,9 @@ async def list_files(
 async def analyze_files(request: AnalyzeRequest):
     """
     Analyze selected files for common instruments and patterns.
+    
+    NOTE: This function is READ-ONLY - it does not modify, move, or delete the original files.
+    All file operations are read-only.
     
     Args:
         request: Request body with list of file paths
@@ -233,6 +252,9 @@ async def analyze_directory(
 ):
     """
     Analyze all MIDI/WAV files in a directory.
+    
+    NOTE: This function is READ-ONLY - it does not modify, move, or delete the original files.
+    All file operations are read-only.
     
     Args:
         directory: Path to the directory
@@ -335,6 +357,115 @@ async def download_file(filename: str):
     )
 
 
+@app.post("/api/clean-analyze-midi")
+async def clean_analyze_midi(request: CleanAnalyzeMidiRequest):
+    """
+    Clean selected MIDI files to reduce common Suno artifacts and return before/after analyses.
+
+    NOTE: This endpoint never modifies the original files. Cleaned MIDI files are written to
+    generated/cleaned with collision-safe names.
+    """
+    start_time = time.time()
+    logger.info("Starting clean+analyze MIDI for %d file(s)", len(request.files))
+
+    if request.preset not in {"light", "balanced", "strict"}:
+        raise HTTPException(status_code=400, detail="Invalid preset. Use one of: light, balanced, strict")
+
+    cleaned_dir = Path("generated") / "cleaned"
+    cleaned_dir.mkdir(parents=True, exist_ok=True)
+
+    results = []
+    for idx, midi_file in enumerate(request.files, 1):
+        file_start = time.time()
+        logger.info("[%d/%d] Clean+analyze: %s", idx, len(request.files), midi_file)
+        file_path = Path(midi_file)
+
+        if not file_path.exists():
+            results.append({
+                "file": midi_file,
+                "success": False,
+                "error": "File not found",
+            })
+            continue
+
+        if file_path.suffix.lower() != ".mid":
+            results.append({
+                "file": midi_file,
+                "success": False,
+                "error": "Only .mid files are supported in this endpoint",
+            })
+            continue
+
+        try:
+            output_name = f"{file_path.stem}_cleaned.mid"
+            output_path = cleaned_dir / output_name
+            counter = 1
+            while output_path.exists():
+                output_path = cleaned_dir / f"{file_path.stem}_cleaned_{counter}.mid"
+                counter += 1
+
+            cleaned_result = analyzer.clean_midi_for_daw(
+                midi_file=str(file_path),
+                preset=request.preset,
+                overrides=request.settings.model_dump(exclude_none=True) if request.settings else None,
+            )
+            cleaned_pm = cleaned_result.pop("pm_cleaned")
+            cleaned_pm.write(str(output_path))
+
+            original_analysis = cleaned_result["original_analysis"]
+            cleaned_analysis = cleaned_result["cleaned_analysis"]
+            artifact_report = cleaned_result["artifact_report"]
+
+            results.append({
+                "file": str(file_path),
+                "success": True,
+                "cleaned_midi_file": str(output_path),
+                "cleaned_midi_filename": output_path.name,
+                "cleaned_midi_download": f"/api/download/cleaned/{output_path.name}",
+                "original_analysis": original_analysis,
+                "cleaned_analysis": {
+                    **cleaned_analysis,
+                    "file": str(output_path),
+                },
+                "artifact_report": artifact_report,
+                "summary": {
+                    "notes_before": original_analysis.get("total_notes", 0),
+                    "notes_after": cleaned_analysis.get("total_notes", 0),
+                    "notes_delta": cleaned_analysis.get("total_notes", 0) - original_analysis.get("total_notes", 0),
+                },
+                "processing_time": time.time() - file_start,
+            })
+        except Exception as e:
+            logger.error("Error cleaning %s: %s", midi_file, str(e), exc_info=True)
+            results.append({
+                "file": midi_file,
+                "success": False,
+                "error": str(e),
+            })
+
+    total_success = len([r for r in results if r.get("success")])
+    response = {
+        "total_files": len(request.files),
+        "successful_analyses": total_success,
+        "failed_analyses": len(request.files) - total_success,
+        "preset": request.preset,
+        "file_results": results,
+        "common_instruments": [],
+        "common_patterns": [],
+        "elapsed_seconds": time.time() - start_time,
+    }
+    return convert_numpy_types(response)
+
+
+@app.get("/api/download/cleaned/{filename}")
+async def download_cleaned_file(filename: str):
+    """Download a cleaned MIDI file generated by /api/clean-analyze-midi."""
+    file_path = Path("generated") / "cleaned" / filename
+    if not file_path.exists():
+        raise HTTPException(status_code=404, detail="File not found")
+    return FileResponse(path=str(file_path), filename=filename, media_type="audio/midi")
+
+
 @app.post("/api/convert-wav-to-midi")
 async def convert_wav_to_midi(
     wav_file: str = Query(..., description="Path to WAV file to convert"),
@@ -342,6 +473,9 @@ async def convert_wav_to_midi(
 ):
     """
     Convert a WAV file to MIDI format.
+    
+    NOTE: This function does NOT modify or delete the original WAV file.
+    It reads the WAV file and creates a NEW MIDI file. The original file remains unchanged.
     
     Args:
         wav_file: Path to the WAV file to convert
@@ -434,6 +568,109 @@ async def get_analysis_summary():
     }
     # Convert numpy types to native Python types for JSON serialization
     return convert_numpy_types(response)
+
+
+@app.post("/api/organize-files")
+async def organize_files(
+    source_directory: str = Query(..., description="Source directory to search for files"),
+    destination_directory: str = Query(..., description="Destination directory to move files to")
+):
+    """
+    Move Stems folders, .mp4, .wav, .zip, and .mid files from source to destination directory.
+    Handles duplicate names by appending _1, _2, etc.
+    
+    WARNING: This is the ONLY function in the codebase that MOVES files (removes them from source).
+    All other functions (analyze, convert, copy) are read-only or create new files only.
+    
+    Args:
+        source_directory: Path to source directory (e.g., /Users/dandmil/Downloads)
+        destination_directory: Path to destination directory (e.g., /Users/dandmil/Desktop/music_stems)
+        
+    Returns:
+        Summary of moved files
+    """
+    try:
+        source_path = Path(source_directory)
+        dest_path = Path(destination_directory)
+        
+        if not source_path.exists():
+            raise HTTPException(status_code=404, detail=f"Source directory not found: {source_directory}")
+        
+        if not source_path.is_dir():
+            raise HTTPException(status_code=400, detail=f"Source path is not a directory: {source_directory}")
+        
+        # Create destination directory if it doesn't exist
+        dest_path.mkdir(parents=True, exist_ok=True)
+        
+        if not dest_path.is_dir():
+            raise HTTPException(status_code=400, detail=f"Destination path is not a directory: {destination_directory}")
+        
+        moved_items = []
+        errors = []
+        
+        def get_unique_path(base_path: Path, is_dir: bool = False) -> Path:
+            """Generate a unique path by appending _1, _2, etc. if needed."""
+            if not base_path.exists():
+                return base_path
+            
+            parent = base_path.parent
+            stem = base_path.stem if not is_dir else base_path.name
+            suffix = base_path.suffix if not is_dir else ""
+            
+            counter = 1
+            while True:
+                if is_dir:
+                    new_name = f"{stem}_{counter}"
+                    new_path = parent / new_name
+                else:
+                    new_name = f"{stem}_{counter}{suffix}"
+                    new_path = parent / new_name
+                
+                if not new_path.exists():
+                    return new_path
+                counter += 1
+        
+        # Find and move folders containing "Stems" in the name
+        # NOTE: shutil.move() removes files from the source location - this is intentional for this function only
+        for item in source_path.iterdir():
+            try:
+                if item.is_dir() and "Stems" in item.name:
+                    dest_item_path = dest_path / item.name
+                    unique_dest_path = get_unique_path(dest_item_path, is_dir=True)
+                    shutil.move(str(item), str(unique_dest_path))  # Moves file, removes from source
+                    moved_items.append({
+                        "name": item.name,
+                        "type": "folder",
+                        "destination": str(unique_dest_path)
+                    })
+                    logger.info(f"Moved folder: {item.name} -> {unique_dest_path.name}")
+                
+                # Move .mp4, .wav, .zip, and .mid files
+                # NOTE: shutil.move() removes files from the source location - this is intentional for this function only
+                elif item.is_file() and item.suffix.lower() in ['.mp4', '.wav', '.zip', '.mid']:
+                    dest_item_path = dest_path / item.name
+                    unique_dest_path = get_unique_path(dest_item_path, is_dir=False)
+                    shutil.move(str(item), str(unique_dest_path))  # Moves file, removes from source
+                    moved_items.append({
+                        "name": item.name,
+                        "type": "file",
+                        "destination": str(unique_dest_path)
+                    })
+                    logger.info(f"Moved file: {item.name} -> {unique_dest_path.name}")
+            except Exception as e:
+                error_msg = f"Error moving {item.name}: {str(e)}"
+                errors.append(error_msg)
+                logger.error(error_msg)
+        
+        return {
+            "success": len(errors) == 0,
+            "moved_count": len(moved_items),
+            "moved_items": moved_items,
+            "errors": errors if errors else None
+        }
+    except Exception as e:
+        logger.error(f"Error organizing files: {str(e)}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 if __name__ == "__main__":

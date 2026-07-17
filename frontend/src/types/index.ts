@@ -58,7 +58,9 @@ export interface AnalysisResult {
   failed_analyses: number;
   common_instruments: CommonInstrument[];
   common_patterns: CommonPattern[];
-  file_results: FileAnalysisResult[];
+  file_results: Array<FileAnalysisResult | CleanAnalyzeFileResult>;
+  preset?: CleanupPreset;
+  elapsed_seconds?: number;
 }
 
 export interface GeneratePatternRequest {
@@ -67,5 +69,63 @@ export interface GeneratePatternRequest {
   key_root: string;
   measures: number;
   output_filename: string;
+}
+
+export type CleanupPreset = 'light' | 'balanced' | 'strict';
+
+export interface MidiCleanupSettings {
+  min_duration_ms?: number;
+  retrigger_window_ms?: number;
+  velocity_low_percentile?: number;
+  velocity_high_percentile?: number;
+  enforce_bass_monophonic?: boolean;
+  trim_out_of_range?: boolean;
+}
+
+export interface ArtifactTrackReport {
+  track_index: number;
+  track_name: string;
+  role: string;
+  notes_before: number;
+  notes_after: number;
+  notes_removed_short: number;
+  retrigger_merges: number;
+  velocity_clamped: number;
+  range_trimmed: number;
+  overlap_trims: number;
+  changed: boolean;
+}
+
+export interface ArtifactReport {
+  preset: CleanupPreset;
+  settings: Required<MidiCleanupSettings>;
+  notes_removed_short: number;
+  retrigger_merges: number;
+  velocity_clamped: number;
+  range_trimmed: number;
+  overlap_trims: number;
+  tracks_processed: number;
+  tracks_with_changes: number;
+  track_reports: ArtifactTrackReport[];
+  artifact_score: number;
+  severity: 'low' | 'medium' | 'high';
+}
+
+export interface CleanAnalyzeFileResult {
+  file: string;
+  success: boolean;
+  error?: string;
+  cleaned_midi_file?: string;
+  cleaned_midi_filename?: string;
+  cleaned_midi_download?: string;
+  original_analysis?: FileAnalysisResult;
+  cleaned_analysis?: FileAnalysisResult;
+  artifact_report?: ArtifactReport;
+  summary?: {
+    notes_before: number;
+    notes_after: number;
+    notes_delta: number;
+  };
+  processing_time?: number;
 }
 
