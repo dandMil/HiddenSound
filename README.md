@@ -170,7 +170,42 @@ curl -X POST "http://localhost:8000/api/generate-pattern" \
   }'
 ```
 
+## Listening room
+
+1. Load a folder and select **two to six** versions of the same performance in listening order. Try the original, a reference, the previous mix and the current revision. Choose **Listening room** under **Audio**. The last version opens selected and paused.
+2. Check the labels. **Skip (s)** trims extra lead-in for playback only. Line up the first beat and check a late cue, since the player cannot correct tempo drift. By default, playback ends with the shortest take after trimming. The app accepts up to ten minutes per comparison.
+3. Add optional sections, one per line. Use seconds or minutes and seconds, starting at zero. A loop ends at the next cue or the end of the room.
+
+   ```text
+   0:00 Intro
+   0:12 Verse
+   0:32.5 Guitar returns
+   0:40 Hook
+   ```
+
+4. For a focused review, expand **Start, looping and listening notes**, set the start to `32.5` and enable the opening loop. Choose **Open listening room**. Press **K** to play, **1–6** to switch versions in place, **L** to loop and **M** to check mono. **Full song** returns to zero and clears the loop.
+
+**Save setup** writes a small `room.json` with source paths, labels, offsets, cues and listening settings. **Load setup** reuses it with selected files. If every path matches, the original order is restored. For replacement takes, select the same number of files in the intended order and check the version labels. Loading settings never adds unselected recordings.
+
+**Save offline room** saves the player as a single HTML file with playable 320 kbps stereo previews. Open it directly in a browser. The player needs no server or network connection. Keep both the audio and local paths private. Use the original recordings for critical listening.
+
+### Rebuild from a manifest
+
+Copy the [example setup](services/listening_room/example.json) beside your mixes or use a setup downloaded from the app. From the repository root with the Python environment active, run the following command.
+
+```bash
+python -m services.listening_room "/path/to/song/room.json"
+```
+
+The builder resolves relative paths beside the manifest. It uses the optional `duration` in seconds or the shared span. A successful build replaces the named `output`, which defaults to `Listening room.html`. Use a new output name to keep an older room. Only build trusted local manifests. In the app, the server returns the HTML in memory and never accepts an output path.
+
+The cards show source loudness (LUFS) and true peak (dBTP) over the compared span. The player matches the decoded previews with a shared target of −14.4 LUFS or lower to leave true-peak headroom. With `matchLoops` enabled, each section uses its own measured gains while looping. Very quiet or sub-second sections fall back to song levels. The sources stay unchanged.
+
+The app and offline exporter use [one player template](services/listening_room/room.html). Edit its CSS color variables to change the waveform and controls together. The [emblem](services/listening_room/emblem.svg) is shared with the app header. Rebuild a saved room to pick up design changes.
+
 ## API Endpoints
+
+- `POST /api/listening-room` - Render a local, self-contained HTML comparison from the selected recordings
 
 - `GET /api/files` - List files in a directory
 - `POST /api/analyze` - Analyze selected files
@@ -229,6 +264,13 @@ curl -X POST "http://localhost:8000/api/generate-pattern" \
 - Pattern analysis requires at least 2 files to find common patterns
 - Large directories may take time to analyze
 - Generated MIDI files are saved in the `generated/` directory
+
+## Listening room checks
+
+```bash
+python -m pytest -q
+node tests/listening_room.cjs
+```
 
 ## License
 

@@ -1,0 +1,15 @@
+{
+  "title": "Song title",
+  "subtitle": "Check the lead guitar when the band comes back in.",
+  "tracks": [
+    {"key": "OG", "name": "Original", "file": "Original.wav"},
+    {"key": "01", "name": "Previous mix", "file": "Mix 01.wav"},
+    {"key": "02", "name": "Revised mix", "file": "Mix 02.wav"}
+  ],
+  "cues": [[0, "Intro"], [12, "Verse"], [32.5, "Guitar returns"], [40, "Hook"]],
+  "start": 32.5,
+  "loop": true,
+  "matchLoops": true,
+  "notes": "Switch between 2 and 3. Listen to the attack and the end of the held note.",
+  "output": "Listening room.html"
+}

@@ -1,0 +1,88 @@
+.room-setup fieldset {
+  display: grid;
+  gap: 1rem;
+  margin-top: 1rem;
+  border: none;
+  min-width: 0;
+}
+.room-setup p, .room-setup label {
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+}
+.room-setup label { display: block; min-width: 0; }
+.room-setup input:not([type=checkbox]):not([hidden]), .room-setup textarea {
+  display: block;
+  width: 100%;
+  margin-top: 0.35rem;
+  padding: 0.55rem 0.65rem;
+  font: inherit;
+  border-radius: 8px;
+  border: 1px solid var(--border-glass);
+  background: #110c14;
+  color: var(--text-primary);
+  color-scheme: dark;
+}
+.room-setup input[type=checkbox] { accent-color: #ff42bc; }
+.room-setup :is(textarea, input):focus-visible { outline: 2px solid #ff79d4; }
+.room-setup textarea { resize: vertical; line-height: 1.55; }
+.room-setup textarea::placeholder { color: #ab9aad; }
+.room-setup details label { margin-top: 0.75rem; }
+.room-track, .room-times {
+  display: grid;
+  gap: 0.5rem;
+  grid-template-columns: minmax(3rem, 1fr) minmax(5rem, 4fr) minmax(4.5rem, 1.35fr);
+}
+.room-track strong { grid-column: 1 / -1; font-size: 0.875rem; }
+.room-times { grid-template-columns: 1fr 1fr; }
+.room-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.room-actions button, .room-player nav button, .room-player nav a {
+  font-family: inherit;
+  font-weight: 500;
+  line-height: 1.3;
+  background: transparent;
+  color: #fff7fa;
+  border: 1px solid #735669;
+  border-radius: 9px;
+  padding: 0.65rem 0.9rem;
+  font-size: 0.9rem;
+  text-decoration: none;
+}
+.room-actions button:first-child, .room-actions button:hover:not(:disabled) {
+  color: #120409;
+  border-color: #ff5566;
+  background: #ff5566;
+}
+.room-actions button:first-child:hover:not(:disabled) { background: #ff7888; }
+body:has(.room-player[open]) { overflow: hidden; }
+.room-player[open] {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  background: #0e0b10;
+  border: none;
+}
+.room-player nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  width: min(100%, 1080px);
+  margin-inline: auto;
+  padding: 0.625rem clamp(1rem, 3.34vw, 36px);
+  border-bottom: 1px solid #3b333d;
+}
+.room-player nav button, .right-panel .room-player nav a {
+  padding: 0.4rem 0.6rem;
+  font-size: 0.85rem;
+  border-color: transparent;
+}
+.right-panel .room-player nav a { color: #ff79d4; }
+.room-player nav button:hover:not(:disabled), .room-player nav a:hover { background: #37172f; }
+.room-player iframe { flex: 1; width: 100%; border: none; min-height: 0; }

@@ -2,7 +2,11 @@ import React, { useRef, useState } from 'react';
 import type { CleanupPreset, FileInfo } from '../types';
 import { api } from '../api/client';
 
+const audioTypes = new Set(['.wav', '.flac', '.mp3', '.ogg', '.aiff', '.aif']);
+
 interface FileBrowserProps {
+  onListen?: (files: string[]) => void;
+  busy?: boolean;
   onFilesSelected: (files: string[]) => void;
   onDirectoryAnalyze: (directory: string) => void;
   onConversionComplete?: (result: any) => void;
@@ -10,6 +14,8 @@ interface FileBrowserProps {
 }
 
 export const FileBrowser: React.FC<FileBrowserProps> = ({
+  onListen,
+  busy = false,
   onFilesSelected,
   onDirectoryAnalyze,
   onConversionComplete,
@@ -175,6 +181,11 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
     }
   };
 
+  // Keep the order in which the user selected the recordings.
+  const audio = Array.from(selectedFiles).filter(path =>
+    audioTypes.has(path.slice(path.lastIndexOf('.')).toLowerCase())
+  );
+
   // Get selected WAV files
   const selectedWavFiles = Array.from(selectedFiles).filter(filePath => {
     const file = files.find(f => f.path === filePath);
@@ -320,6 +331,17 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
               </div>
             ))}
           </div>
+
+          {onListen && (
+            <section>
+              <h3>Audio</h3>
+              <p>Select 2–6 versions in listening order for the room.</p>
+              <button onClick={() => onListen(audio)}
+                disabled={busy || loading || organizing || converting !== null || cleaningMidi || audio.length < 2 || audio.length > 6}>
+                Listening room ({audio.length})
+              </button>
+            </section>
+          )}
 
           <div className="action-buttons">
             <button

@@ -129,3 +129,14 @@ export interface CleanAnalyzeFileResult {
   processing_time?: number;
 }
 
+export interface RoomSpec {
+  title: string;
+  subtitle?: string;
+  notes?: string;
+  duration?: number;
+  tracks: { file: string; key: string; name: string; offset: number }[];
+  cues?: [number, string][];
+  start: number;
+  loop: boolean;
+  matchLoops: boolean;
+}

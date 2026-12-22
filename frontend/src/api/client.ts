@@ -5,6 +5,7 @@ import type {
   GeneratePatternRequest,
   CleanupPreset,
   MidiCleanupSettings,
+  RoomSpec,
 } from '../types';
 
 const API_BASE_URL = '/api';
@@ -16,7 +17,23 @@ const apiClient = axios.create({
   },
 });
 
+export function errorMessage(error: unknown, fallback: string): string {
+  if (axios.isAxiosError(error)) {
+    const detail = error.response?.data?.detail;
+    if (typeof detail === 'string') return detail;
+    if (Array.isArray(detail)) {
+      return detail.map(item => item.msg).join('. ') || fallback;
+    }
+  }
+  return error instanceof Error ? error.message : fallback;
+}
+
 export const api = {
+  listeningRoom: async (spec: RoomSpec): Promise<string> => {
+    const response = await apiClient.post<string>('/listening-room', spec);
+    return response.data;
+  },
+
   // List files in a directory
   listFiles: async (directory: string, extensions?: string): Promise<{ files: FileInfo[]; total_files: number }> => {
     const params = new URLSearchParams({ directory });

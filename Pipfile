@@ -41,6 +41,7 @@ mido = ">=1.3.0"
 librosa = ">=0.10.0"
 soundfile = ">=0.12.0"
 scipy = ">=1.11.0"
+imageio-ffmpeg = ">=0.6.0"
 
 [dev-packages]
 # Development & Testing

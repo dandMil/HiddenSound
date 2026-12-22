@@ -1,0 +1,996 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="color-scheme" content="dark" />
+    <title>__TITLE__ · Listening room</title>
+    <style>
+      :root {
+        --ink: #fff7fa;
+        --muted: #bbb1ba;
+        --line: #3b333d;
+        --red: #ff5566;
+        --magenta: #ff79d4;
+        --paper: #0e0b10;
+        --panel: #1a161d;
+        --wave: #736977;
+        --region: #491e3e;
+        --selected: #37172f;
+        --frame: #a94089;
+        --mono: ui-monospace, 'SFMono-Regular', Consolas, monospace;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--paper);
+        color: var(--ink);
+        font:
+          16px/1.5 -apple-system,
+          BlinkMacSystemFont,
+          'Segoe UI',
+          sans-serif;
+      }
+      main {
+        max-width: 1080px;
+        margin: auto;
+        padding: 38px 36px;
+      }
+      header,
+      .rail,
+      .transport,
+      .flag,
+      .option,
+      .cue {
+        display: flex;
+        align-items: center;
+      }
+      header,
+      .option,
+      .rail,
+      .cue {
+        justify-content: space-between;
+      }
+      .flag {
+        gap: 12px;
+      }
+      .kicker,
+      .tiny,
+      summary,
+      .time,
+      .stamp,
+      kbd,
+      output {
+        font-family: var(--mono);
+        font-variant-numeric: tabular-nums;
+      }
+      .kicker,
+      .tiny,
+      summary {
+        letter-spacing: 0.11em;
+        text-transform: uppercase;
+        font-size: 11px;
+      }
+      .kicker {
+        color: var(--magenta);
+      }
+      .tiny,
+      summary,
+      .stamp,
+      .info,
+      p,
+      small {
+        color: var(--muted);
+      }
+      h1,
+      h2,
+      p {
+        margin: 0;
+      }
+      h1 {
+        font-weight: 590;
+        font-size: clamp(32px, 5.3vw, 62px);
+        letter-spacing: -0.055em;
+        line-height: 1.12;
+        margin: 12px 0;
+      }
+      h2 {
+        font-weight: 520;
+        font-size: 18px;
+        letter-spacing: -0.02em;
+      }
+      p,
+      small {
+        font-size: 14px;
+      }
+      .stamp {
+        font-size: 12px;
+      }
+      button,
+      input,
+      summary {
+        cursor: pointer;
+      }
+      button {
+        color: inherit;
+        background: transparent;
+        font: inherit;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 10px 14px;
+        transition:
+          background-color 0.15s,
+          border-color 0.15s;
+      }
+      button:hover {
+        background: #2c232e;
+        border-color: #7a697b;
+      }
+      button:focus-visible,
+      summary:focus-visible,
+      input:focus-visible {
+        outline: 2px solid var(--magenta);
+        outline-offset: 4px;
+      }
+      #versions {
+        display: grid;
+        grid-template-columns: repeat(var(--count), minmax(0, 1fr));
+        gap: 10px;
+        margin: 25px 0 12px;
+      }
+      .version {
+        display: block;
+        text-align: left;
+        padding: 14px 16px;
+        line-height: 1.2;
+        font-size: 14px;
+        background: var(--panel);
+      }
+      .version strong {
+        font: 500 26px/1.24 var(--mono);
+        display: block;
+      }
+      kbd {
+        font-size: 11px;
+        color: var(--muted);
+        padding: 2px 5px;
+        border-radius: 4px;
+        border: 1px solid var(--line);
+      }
+      .option {
+        margin-bottom: 6px;
+      }
+      .version[aria-pressed='true'] {
+        color: #100509;
+        background: var(--red);
+        border-color: var(--red);
+      }
+      .version[aria-pressed='true'] kbd {
+        color: #260715;
+        border-color: #922536;
+      }
+      #player {
+        padding: 22px;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 15px;
+      }
+      .wave {
+        position: relative;
+        height: 106px;
+        margin: 10px 0;
+      }
+      .wave canvas,
+      .wave input {
+        display: block;
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 100%;
+        height: 100%;
+        margin: 0;
+      }
+      .wave input {
+        appearance: none;
+        -webkit-appearance: none;
+        background: transparent;
+      }
+      .wave input::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        background: transparent;
+        width: 1px;
+        height: 106px;
+      }
+      .wave input::-moz-range-thumb {
+        background: transparent;
+        border: none;
+        width: 1px;
+        height: 100px;
+      }
+      .wave input::-moz-range-track {
+        background: transparent;
+      }
+      .wave:focus-within {
+        outline: 1px solid var(--magenta);
+        border-radius: 3px;
+      }
+      .wave input:focus-visible {
+        outline: none;
+      }
+      .time {
+        font-size: 15px;
+        white-space: nowrap;
+      }
+      .time span {
+        color: var(--muted);
+      }
+      .transport {
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .transport button {
+        border-color: #524653;
+        font-size: 14px;
+        min-height: 44px;
+      }
+      .transport button[aria-pressed='true'] {
+        background: var(--selected);
+        color: var(--magenta);
+        border-color: var(--frame);
+      }
+      button#play {
+        color: var(--paper);
+        background: var(--ink);
+        font-weight: 650;
+        min-width: 99px;
+        border-color: var(--ink);
+      }
+      button#play:hover {
+        background: var(--red);
+        border-color: var(--red);
+      }
+      #status {
+        min-height: 20px;
+        font-size: 13px;
+        color: var(--muted);
+        margin-left: auto;
+      }
+      .rail {
+        margin: 24px 0 12px;
+        gap: 12px;
+      }
+      #cues {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 7px;
+      }
+      .cue {
+        font-size: 14px;
+        text-align: left;
+        gap: 8px;
+        padding: 10px 12px;
+      }
+      .cue span {
+        color: var(--muted);
+        font: 12px var(--mono);
+      }
+      .cue[aria-current='true'] {
+        background: var(--selected);
+        border-color: var(--frame);
+        color: var(--magenta);
+      }
+      .cue[aria-current='true'] span {
+        color: var(--magenta);
+      }
+      details {
+        margin-top: 24px;
+        border-top: 1px solid var(--line);
+        padding-top: 16px;
+      }
+      summary:hover {
+        color: var(--ink);
+      }
+      details p {
+        margin-top: 10px;
+        max-width: 730px;
+      }
+      .readout {
+        display: flex;
+        gap: 16px 24px;
+        flex-wrap: wrap;
+        font: 12px var(--mono);
+        margin-top: 16px;
+      }
+      .mark {
+        width: 118px;
+        flex: none;
+      }
+      .mark svg {
+        display: block;
+        width: 100%;
+        height: auto;
+      }
+      @media (max-width: 780px) {
+        main {
+          padding: 22px 16px;
+        }
+        .mark {
+          width: 85px;
+        }
+        .version {
+          font-size: 12px;
+        }
+        .version strong {
+          font-size: 21px;
+        }
+        #cues {
+          grid-template-columns: repeat(3, 1fr);
+        }
+        #player {
+          padding: 14px;
+        }
+        .wave {
+          height: 88px;
+        }
+        #status {
+          width: 100%;
+          margin-top: 2px;
+        }
+        #versions {
+          gap: 6px;
+        }
+        .flag {
+          gap: 7px;
+        }
+        .rail {
+          align-items: baseline;
+          flex-wrap: wrap;
+        }
+      }
+      @media (max-width: 585px) {
+        #cues {
+          grid-template-columns: repeat(2, 1fr);
+        }
+        .cue {
+          font-size: 13px;
+          padding: 10px 8px;
+          gap: 4px;
+        }
+        .cue span {
+          font-size: 11px;
+        }
+        #versions {
+          margin-top: 14px;
+        }
+        .version .option {
+          margin-bottom: 2px;
+        }
+        .transport button {
+          font-size: 13px;
+        }
+        .kicker {
+          font-size: 10px;
+        }
+      }
+
+      .version {
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+      }
+      .version .option {
+        width: 100%;
+      }
+      .version .meters {
+        font: 11px/1.5 var(--mono);
+        margin-top: 10px;
+        color: var(--muted);
+        display: flex;
+        gap: 3px 12px;
+        flex-wrap: wrap;
+      }
+      .meters span {
+        white-space: nowrap;
+      }
+      .version[aria-pressed='true'] .meters {
+        color: #280914;
+      }
+      #head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 10px;
+        flex-wrap: wrap;
+      }
+      #active {
+        overflow-wrap: anywhere;
+        flex: 1;
+      }
+      #active span {
+        color: var(--red);
+        font-family: var(--mono);
+      }
+      #mono {
+        font-size: 14px;
+        padding: 7px 14px;
+        display: flex;
+        align-items: center;
+        gap: 9px;
+      }
+      #mono[aria-pressed='true'] {
+        color: var(--magenta);
+        border-color: var(--frame);
+        background: var(--selected);
+      }
+      #mono[aria-pressed='true'] kbd {
+        color: var(--magenta);
+        border-color: var(--frame);
+      }
+      .caption {
+        font-size: 12px;
+        margin-bottom: 12px;
+      }
+      #versions {
+        margin-bottom: 8px;
+      }
+      @media (max-width: 880px) {
+        #versions {
+          grid-template-columns: repeat(min(3, var(--count)), minmax(0, 1fr));
+        }
+        .version {
+          padding: 10px 12px;
+        }
+      }
+      @media (max-width: 660px) {
+        #versions {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .version {
+          padding: 8px 10px;
+        }
+        .mark {
+          width: clamp(52px, 15vw, 74px);
+        }
+        kbd {
+          display: none;
+        }
+        #head {
+          gap: 8px;
+        }
+        .transport {
+          gap: 6px;
+        }
+        .transport button {
+          padding: 8px;
+        }
+        #active {
+          font-size: 15px;
+        }
+        .time {
+          font-size: 13px;
+        }
+        .meters {
+          letter-spacing: -0.025em;
+        }
+        #mono {
+          font-size: 13px;
+          padding: 6px;
+        }
+      }
+      @media (max-width: 360px) {
+        #active {
+          flex: 1 1 100%;
+        }
+        .caption {
+          font-size: 11px;
+        }
+      }
+      h1,
+      .version,
+      .cue {
+        overflow-wrap: anywhere;
+      }
+      header > div {
+        min-width: 0;
+      }
+      @media (min-width: 661px) and (max-width: 880px) {
+        #versions[data-count='4'] {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+      @media (max-width: 660px) {
+        #versions[data-count='3'] .version:last-child,
+        #versions[data-count='5'] .version:last-child {
+          grid-column: 1/-1;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div>
+          <div class="flag kicker">HiddenSound <span aria-hidden="true">/</span> Listening room</div>
+          <h1>__TITLE__</h1>
+          <p>__SUBTITLE__</p>
+        </div>
+        <div class="mark">__EMBLEM__</div>
+      </header>
+      <div id="versions" role="group" aria-label="Choose a version"></div>
+      <p class="caption" id="levels"></p>
+      <section id="player" aria-label="Player">
+        <div id="head">
+          <h2 id="active" aria-live="polite"></h2>
+          <button
+            id="mono"
+            aria-pressed="false"
+            aria-keyshortcuts="M"
+            title="Fold left and right into a single channel"
+          >
+            Mono <kbd>M</kbd>
+          </button>
+          <div class="time">
+            <output id="position" for="seek">0:00</output> <span>/ <output id="total"></output></span>
+          </div>
+        </div>
+        <div class="wave">
+          <canvas id="graph" aria-hidden="true"></canvas>
+          <input type="range" id="seek" aria-label="Seek in song" min="0" max="1" step="0.01" value="0" />
+        </div>
+        <div class="transport">
+          <button id="play" aria-keyshortcuts="K">▶ Play</button>
+          <button id="home">Full song</button>
+          <button id="loop" aria-pressed="false" aria-keyshortcuts="L">↻ Loop section</button>
+          <div id="status" role="status">Level matched</div>
+        </div>
+      </section>
+      <div class="rail">
+        <h2>Jump to a section</h2>
+        <small id="loopHint">Loop repeats the selected passage.</small>
+      </div>
+      <div id="cues" role="group" aria-label="Song sections"></div>
+      <details>
+        <summary>Listening notes &amp; shortcuts</summary>
+        <p>__NOTES__</p>
+        <p>
+          Press 1–<span id="lastKey"></span> to switch versions. K plays or pauses, L loops the current passage
+          and M checks the mono fold-down. Full song clears the loop and returns to the start.
+        </p>
+        <p>
+          The numbers under each version show the source file’s integrated loudness and true peak. The player
+          uses 320 kbps stereo previews with a separate playback gain for each version. Choose the original
+          files for critical listening.
+        </p>
+      </details>
+      <noscript
+        >This listening room needs JavaScript enabled. The original files can also play individually.</noscript
+      >
+    </main>
+    <!--EMBED-->
+    <script>
+      'use strict';
+      (() => {
+        const { tracks, cues, target, length, start, loops, loop: initialLoop } = __CONFIG__;
+        const $ = (id) => document.getElementById(id),
+          graph = $('graph'),
+          pen = graph.getContext('2d'),
+          seek = $('seek');
+        const AudioEngine = window.AudioContext || window.webkitAudioContext;
+        const clamp = (t) => Math.max(0, Math.min(t, length));
+        function clock(t) {
+          return Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
+        }
+        function which(t) {
+          let i = 0;
+          while (i + 1 < cues.length && t >= cues[i + 1][0]) ++i;
+          return i;
+        }
+        function range(i) {
+          return [cues[i][0], i + 1 < cues.length ? cues[i + 1][0] : length];
+        }
+        function dbText(x) {
+          return x.toFixed(1).replace('-', '−');
+        }
+        let chosen = tracks.length - 1,
+          mono = false,
+          monitor,
+          position = start,
+          looped = initialLoop,
+          section = which(start),
+          ctx,
+          faders,
+          playing = false,
+          scheduled = null,
+          offset = 0,
+          request = 0,
+          dragging = false,
+          lastSection = -1,
+          raf = 0;
+        seek.max = length;
+        $('total').textContent = clock(length);
+        function asHtml(t) {
+          return t.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+        }
+        const live = new Set(),
+          volumes = [];
+        tracks.forEach((t) => {
+          t.display = t.bars.map((v) => v * Math.pow(10, (target - t.level) / 20));
+        });
+        $('versions').setAttribute('data-count', String(tracks.length));
+        $('versions').style.setProperty('--count', String(tracks.length));
+        $('lastKey').textContent = String(tracks.length);
+        const playerButtons = tracks.map((track, i) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'version';
+          b.setAttribute('aria-keyshortcuts', String(i + 1));
+          b.setAttribute('aria-label', track.key + ' ' + track.name);
+          b.innerHTML =
+            '<span class="option"><strong>' +
+            asHtml(track.key) +
+            '</strong><kbd aria-hidden="true">' +
+            (i + 1) +
+            '</kbd></span>';
+          b.append(track.name);
+          const m = document.createElement('span');
+          m.className = 'meters';
+          m.innerHTML =
+            '<span>' + dbText(track.original) + ' LUFS</span><span>' + dbText(track.truePeak) + ' dBTP</span>';
+          b.append(m);
+          b.setAttribute(
+            'aria-label',
+            track.key + ' ' + track.name + ', ' + track.original + ' LUFS, ' + track.truePeak + ' dB true peak',
+          );
+          b.onclick = () => choose(i);
+          $('versions').append(b);
+          return b;
+        });
+        const cueButtons = cues.map(([time, name], i) => {
+          const b = document.createElement('button');
+          b.className = 'cue';
+          b.type = 'button';
+          b.innerHTML = asHtml(name) + '<span>' + clock(time) + '</span>';
+          b.title = time.toFixed(2) + ' – ' + range(i)[1].toFixed(2) + ' s';
+          b.onclick = () => jump(time);
+          $('cues').append(b);
+          return b;
+        });
+        function localMatch() {
+          return looped ? loops[section] : null;
+        }
+        function gainFor(i) {
+          const match = localMatch();
+          return Math.pow(10, (match ? match.gains[i] : target - tracks[i].level) / 20);
+        }
+        function now() {
+          if (!playing || scheduled === null) return position;
+          let t = offset + Math.max(0, ctx.currentTime - scheduled);
+          if (looped) {
+            const [a, b] = range(section);
+            t = a + ((t - a) % (b - a));
+          }
+          return clamp(t);
+        }
+        function hold(p, t) {
+          if (typeof p.cancelAndHoldAtTime === 'function') p.cancelAndHoldAtTime(t);
+          else {
+            const value = p.value;
+            p.cancelScheduledValues(t);
+            p.setValueAtTime(value, t);
+          }
+        }
+        function status() {
+          const local = localMatch();
+          const match = local
+            ? 'Loop matched · ' + dbText(local.target) + ' LUFS'
+            : 'Song matched · ' + dbText(target) + ' LUFS';
+          const note = local
+            ? 'Loop levels match the selected section. Full song restores the song balance.'
+            : looped && loops.length
+              ? 'Short or quiet loop. Using full-song levels.'
+              : 'Full-song playback matched to ' + dbText(target) + ' LUFS.';
+          $('levels').textContent = 'Source values shown above. ' + note;
+          $('status').textContent =
+            playing && scheduled === null ? 'Preparing passage…' : (mono ? 'Mono · ' : '') + match;
+        }
+        function toggleMono() {
+          mono = !mono;
+          $('mono').setAttribute('aria-pressed', String(mono));
+          if (monitor) monitor.channelCount = mono ? 1 : 2;
+          status();
+        }
+        function choose(i) {
+          chosen = i;
+          playerButtons.forEach((b, j) => b.setAttribute('aria-pressed', String(j === i)));
+          $('active').innerHTML = '<span>' + asHtml(tracks[i].key) + '</span>';
+          $('active').append(' · ' + tracks[i].name);
+          if (faders) {
+            const t = ctx.currentTime;
+            faders.forEach(({ gain }, j) => {
+              hold(gain, t);
+              gain.linearRampToValueAtTime(i === j ? 1 : 0, t + 0.02);
+            });
+          }
+          status();
+          paint(dragging ? Number(seek.value) : now());
+        }
+        // Use the same palette for the waveform, keyboard focus and controls.
+        const style = getComputedStyle(document.documentElement);
+        const color = (name) => style.getPropertyValue('--' + name).trim();
+        const wave = {
+          played: color('red'),
+          loop: color('magenta'),
+          future: color('wave'),
+          region: color('region'),
+          cursor: color('ink'),
+        };
+        function draw(t) {
+          const W = graph.width,
+            H = graph.height,
+            bars = tracks[chosen].display;
+          pen.clearRect(0, 0, W, H);
+          const mark = (t / length) * W,
+            [a, b] = range(which(t));
+          if (looped) {
+            pen.fillStyle = wave.region;
+            pen.fillRect((a / length) * W, 0, ((b - a) / length) * W, H);
+          }
+          const step = W / bars.length;
+          for (let i = 0; i < bars.length; i++) {
+            const h = Math.max(2, H * 0.91 * Math.min(1, Math.pow(bars[i] / 0.3, 0.67)));
+            pen.fillStyle =
+              step * i < mark
+                ? wave.played
+                : looped && (i * length) / bars.length >= a && (i * length) / bars.length < b
+                  ? wave.loop
+                  : wave.future;
+            pen.fillRect(i * step, (H - h) * 0.5, Math.max(1, step * 0.74), h);
+          }
+          pen.fillStyle = wave.cursor;
+          pen.fillRect(Math.max(0, Math.min(mark, W - 2)), 0, 2, H);
+        }
+        function paint(t) {
+          if (!dragging) seek.value = t;
+          draw(t);
+          if ($('position').textContent !== clock(t)) {
+            $('position').textContent = clock(t);
+            seek.setAttribute('aria-valuetext', clock(t) + ' of ' + clock(length));
+          }
+          const c = which(t);
+          if (lastSection !== c) {
+            lastSection = c;
+            cueButtons.forEach((b, i) => b.setAttribute('aria-current', String(c === i)));
+            $('loopHint').textContent = looped
+              ? 'Looping ' + cues[c][1] + ' · ' + (range(c)[1] - range(c)[0]).toFixed(2) + ' s'
+              : 'Loop repeats the selected passage.';
+          }
+        }
+        function resize() {
+          const d = window.devicePixelRatio || 1;
+          graph.width = Math.max(1, Math.round(graph.clientWidth * d));
+          graph.height = Math.max(1, Math.round(graph.clientHeight * d));
+          paint(dragging ? Number(seek.value) : now());
+        }
+        function update() {
+          $('play').textContent = playing ? 'Ⅱ Pause' : '▶ Play';
+          $('loop').setAttribute('aria-pressed', String(looped));
+          lastSection = -1;
+          status();
+          paint(now());
+        }
+        // Stream from embedded MP3 frames. Only the active block and its successor are buffered.
+        // A 12-frame lead-in lets the synthesis filter settle before each exact cut.
+        async function decode(i, a, b, repeat) {
+          const first = Math.max(0, Math.floor((a * 48000 + 1105) / 1152) - 12);
+          const last = Math.ceil((b * 48000 + 1105) / 1152) + 2;
+          const raw = atob($('audio' + i).textContent.slice(1280 * first, 1280 * last)),
+            bytes = new Uint8Array(raw.length);
+          for (let n = 0; n < raw.length; n++) bytes[n] = raw.charCodeAt(n);
+          const decoded = await ctx.decodeAudioData(bytes.buffer);
+          const rate = decoded.sampleRate,
+            start = Math.round(((a * 48000 + 1105 - first * 1152) * rate) / 48000);
+          const n = Math.round((b - a) * rate);
+          if (decoded.numberOfChannels !== 2 || decoded.length < start + n - 2)
+            throw new Error('Incomplete preview');
+          const output = ctx.createBuffer(2, n, rate),
+            edge = Math.ceil(rate * 0.004);
+          for (let ch = 0; ch < 2; ch++) {
+            const y = output.getChannelData(ch);
+            y.set(decoded.getChannelData(ch).subarray(start, start + n));
+            if (repeat)
+              for (let k = 0; k < edge; k++) {
+                y[k] *= k / edge;
+                y[n - k - 1] *= k / edge;
+              }
+          }
+          return output;
+        }
+        function stopGroup() {
+          ++request;
+          scheduled = null;
+          cancelAnimationFrame(raf);
+          for (const { source, envelope } of live) {
+            source.onended = null;
+            const t = ctx.currentTime,
+              p = envelope.gain;
+            hold(p, t);
+            p.linearRampToValueAtTime(0, t + 0.009);
+            source.stop(t + 0.012);
+          }
+          live.clear();
+        }
+        function ended(slot, first, id, next) {
+          live.delete(slot);
+          slot.source.disconnect();
+          slot.envelope.disconnect();
+          if (id !== request || !playing || !first || looped) return;
+          if (next === null) {
+            playing = false;
+            position = length;
+            scheduled = null;
+            update();
+            return;
+          }
+          schedule(id, next, false);
+        }
+        function launch(buffer, i, when, skip, id, next) {
+          const source = ctx.createBufferSource(),
+            envelope = ctx.createGain(),
+            slot = { source, envelope };
+          source.buffer = buffer;
+          source.loop = looped;
+          source.connect(envelope);
+          envelope.connect(faders[i]);
+          if (when === scheduled) {
+            envelope.gain.setValueAtTime(0, when);
+            envelope.gain.linearRampToValueAtTime(1, when + 0.006);
+          }
+          live.add(slot);
+          source.onended = () => ended(slot, i === 0, id, next);
+          source.start(when, skip);
+        }
+        function fail(id, e) {
+          if (id !== request) return;
+          position = now();
+          playing = false;
+          stopGroup();
+          update();
+          $('status').textContent = 'Unable to play. Try Safari or Chrome, or open the originals.';
+          console.error(e);
+        }
+        async function schedule(id, from, initial) {
+          if (from >= length - 1e-6 || id !== request) return;
+          try {
+            const [a, b] = looped ? range(section) : [from, Math.min(length, from + 8)];
+            const buffers = [];
+            for (let i = 0; i < faders.length; i++) {
+              const data = await decode(i, a, b, looped);
+              if (id !== request) return;
+              buffers.push(data);
+            }
+            if (initial) {
+              offset = position;
+              scheduled = ctx.currentTime + 0.02;
+              volumes.forEach((v, i) => v.gain.setValueAtTime(gainFor(i), scheduled));
+            }
+            const when = looped ? scheduled : scheduled + (a - offset);
+            if (when < ctx.currentTime - 0.05) {
+              jump(a);
+              return;
+            }
+            const next = b >= length - 1e-6 ? null : b + 8;
+            buffers.forEach((buf, i) => launch(buf, i, when, looped ? Math.max(0, offset - a) : 0, id, next));
+            if (initial) {
+              update();
+              raf = requestAnimationFrame(tick);
+              if (!looped && b < length) schedule(id, b, false);
+            }
+          } catch (e) {
+            fail(id, e);
+          }
+        }
+        function tick() {
+          if (!playing || scheduled === null) return;
+          if (!dragging) paint(now());
+          raf = requestAnimationFrame(tick);
+        }
+        async function begin() {
+          stopGroup();
+          const id = request;
+          update();
+          try {
+            if (!ctx) {
+              try {
+                ctx = new AudioEngine({ sampleRate: 48000 });
+              } catch (_) {
+                ctx = new AudioEngine();
+              }
+              monitor = ctx.createGain();
+              monitor.channelCountMode = 'explicit';
+              monitor.channelCount = mono ? 1 : 2;
+              monitor.channelInterpretation = 'speakers';
+              monitor.connect(ctx.destination);
+              faders = Array.from({ length: tracks.length }, (_, i) => {
+                const volume = ctx.createGain(),
+                  selector = ctx.createGain();
+                volumes.push(volume);
+                volume.gain.value = gainFor(i);
+                selector.gain.value = i === chosen ? 1 : 0;
+                selector.connect(volume);
+                volume.connect(monitor);
+                return selector;
+              });
+            }
+            if (ctx.state !== 'running') await ctx.resume();
+            if (request === id && playing) await schedule(id, position, true);
+          } catch (e) {
+            fail(id, e);
+          }
+        }
+        async function toggle() {
+          if (playing) {
+            position = now();
+            playing = false;
+            stopGroup();
+            update();
+            return;
+          }
+          if (position >= length) position = looped ? range(section)[0] : 0;
+          playing = true;
+          await begin();
+        }
+        function jump(t) {
+          position = clamp(t);
+          if (position === length && (looped || playing)) position = length - 0.01;
+          section = which(position);
+          if (playing) return begin();
+          update();
+        }
+        function loop() {
+          const t = now();
+          looped = !looped;
+          return jump(t);
+        }
+        $('loop').onclick = loop;
+        $('home').onclick = () => {
+          looped = false;
+          return jump(0);
+        };
+        $('play').onclick = toggle;
+        $('mono').onclick = toggleMono;
+        seek.oninput = () => {
+          dragging = true;
+          paint(+seek.value);
+        };
+        seek.onchange = () => {
+          dragging = false;
+          jump(+seek.value);
+        };
+        seek.onblur = () => {
+          if (dragging) seek.onchange();
+        };
+        window.addEventListener('keydown', (e) => {
+          if (e.metaKey || e.altKey || e.ctrlKey || e.repeat) return;
+          if (/^[1-6]$/.test(e.key) && Number(e.key) <= tracks.length) choose(+e.key - 1);
+          else if (e.key.toLowerCase() === 'k') toggle();
+          else if (e.key.toLowerCase() === 'l') loop();
+          else if (e.key.toLowerCase() === 'm') toggleMono();
+          else return;
+          e.preventDefault();
+        });
+        window.addEventListener('resize', resize);
+        choose(chosen);
+        resize();
+        update();
+      })();
+    </script>
+  </body>
+</html>

@@ -16,6 +16,7 @@ import time
 
 from services.pattern_analysis import PatternAnalyzer
 from services.midi_file_creator import wav_to_midi
+from services.listening_room.api import router as listening_room_router
 
 load_dotenv(".envfile")
 
@@ -60,6 +61,7 @@ def convert_numpy_types(obj: Any) -> Any:
         return obj
 
 app = FastAPI(title="HiddenSound API", version="1.0.0")
+app.include_router(listening_room_router)
 
 # CORS middleware
 app.add_middleware(
@@ -130,7 +132,7 @@ async def list_files(
         
         # Default extensions
         if extensions is None:
-            extensions = ['.mid', '.wav', '.mp3', '.flac', '.ogg']
+            extensions = ['.mid', '.wav', '.mp3', '.flac', '.ogg', '.aif', '.aiff']
         else:
             extensions = [ext.strip() for ext in extensions.split(',')]
         
